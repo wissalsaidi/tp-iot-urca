@@ -10,6 +10,14 @@ x-thread-node: &thread-node
   volumes:
     - secrets:/secrets:ro
 
+x-zigbee-node: &zigbee-node
+  build: ./services/zigbee
+  image: tp-iot/zigbee:local
+  restart: unless-stopped
+  depends_on:
+    secrets-init:
+      condition: service_completed_successfully
+
 services:
   # ------------------------------------------------------------------ infra
   secrets-init:
@@ -101,8 +109,78 @@ services:
     networks:
       thread-radio: { ipv4_address: 172.30.0.14 }
 
+  # ----------------------------------------------------------------- Zigbee
+  # Coordinator + 3 devices. Frames: NWK header + AES-128-CCM (MIC-32) + ZCL,
+  # radio emulated by UDP multicast on the "zigbee-radio" network.
+  zigbee-coordinator:
+    <<: *zigbee-node
+    environment:
+      ROLE: coordinator
+      RADIO_IF: 172.31.0.10
+      MQTT_HOST: mosquitto
+      MQTT_USER: zigbee-gw
+      MQTT_PASSWORD_FILE: /secrets/mqtt_zigbee-gw.pw
+      ZIGBEE_READ_TIMEOUT: "25"
+    volumes:
+      - secrets:/secrets:ro
+      - zigbee-coordinator-data:/data
+    networks:
+      zigbee-radio: { ipv4_address: 172.31.0.10 }
+      backend: {}
+
+  zigbee-router-1:
+    <<: *zigbee-node
+    environment:
+      NODE_NAME: zigbee-router-1
+      DEVICE_TYPE: Router
+      SLEEPY: "false"
+      REPORT_PERIOD: "10"
+      RADIO_IF: 172.31.0.11
+      LINK_BUDGET: "220"
+    volumes:
+      - secrets:/secrets:ro
+      - zigbee-router-1-data:/data
+    networks:
+      zigbee-radio: { ipv4_address: 172.31.0.11 }
+
+  zigbee-sed-1:
+    <<: *zigbee-node
+    environment:
+      NODE_NAME: zigbee-sed-1
+      DEVICE_TYPE: EndDevice
+      SLEEPY: "true"
+      SLEEP_CYCLE_S: "20"
+      AWAKE_S: "5"
+      RADIO_IF: 172.31.0.12
+      LINK_BUDGET: "170"
+    volumes:
+      - secrets:/secrets:ro
+      - zigbee-sed-1-data:/data
+    networks:
+      zigbee-radio: { ipv4_address: 172.31.0.12 }
+
+  zigbee-sed-2:
+    <<: *zigbee-node
+    environment:
+      NODE_NAME: zigbee-sed-2
+      DEVICE_TYPE: EndDevice
+      SLEEPY: "true"
+      SLEEP_CYCLE_S: "60"
+      AWAKE_S: "5"
+      RADIO_IF: 172.31.0.13
+      LINK_BUDGET: "120"
+    volumes:
+      - secrets:/secrets:ro
+      - zigbee-sed-2-data:/data
+    networks:
+      zigbee-radio: { ipv4_address: 172.31.0.13 }
+
 networks:
   backend: {}
+  zigbee-radio:
+    ipam:
+      config:
+        - subnet: 172.31.0.0/24
   # Not "internal": Docker drops multicast on internal networks, and the
   # simulated 802.15.4 radio is UDP multicast. No port is published on it.
   thread-radio:
@@ -117,3 +195,7 @@ volumes:
   thread-router-1-data:
   thread-med-1-data:
   thread-sed-1-data:
+  zigbee-coordinator-data:
+  zigbee-router-1-data:
+  zigbee-sed-1-data:
+  zigbee-sed-2-data:

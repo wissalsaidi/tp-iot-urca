@@ -17,8 +17,11 @@ make() {
 # Thread joiner PSKd: uppercase alphanumerics without I, O, Q, Z (spec rule)
 make thread_pskd 'ABCDEFGHJKLMNPRSTUVWXY0-9' 12
 
+# Zigbee network key (AES-128, 32 hex digits), pre-installed in every device
+make zigbee_network_key '0-9a-f' 32
+
 # One MQTT account per component (file name = mqtt_<user>.pw)
-for user in admin thread-gw platform; do
+for user in admin thread-gw zigbee-gw platform; do
   make "mqtt_${user}.pw" 'A-Za-z0-9' 32
 done
 

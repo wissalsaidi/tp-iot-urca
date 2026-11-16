@@ -10,9 +10,16 @@ topic write iot/thread/#
 topic write status/gateway/#
 topic read cmd/thread/#
 
+# Zigbee coordinator: Zigbee2MQTT topic layout
+user zigbee-gw
+topic write zigbee2mqtt/#
+topic read zigbee2mqtt/+/get
+
 # Platform (ingest + API): reads raw data from every network, sends commands
 user platform
 topic read iot/#
+topic read zigbee2mqtt/#
+topic write zigbee2mqtt/+/get
 topic read status/#
 topic write cmd/#
 topic readwrite platform/#
