@@ -1,0 +1,119 @@
+name: tp-iot
+
+x-thread-node: &thread-node
+  build: ./services/thread
+  image: tp-iot/thread-node:local
+  restart: unless-stopped
+  depends_on:
+    secrets-init:
+      condition: service_completed_successfully
+  volumes:
+    - secrets:/secrets:ro
+
+services:
+  # ------------------------------------------------------------------ infra
+  secrets-init:
+    image: alpine:3.20
+    command: ["/bin/sh", "/gen-secrets.sh"]
+    volumes:
+      - secrets:/secrets
+      - ./infra/secrets/gen-secrets.sh:/gen-secrets.sh:ro
+    restart: "no"
+
+  mosquitto:
+    image: eclipse-mosquitto:2.0.20
+    entrypoint: ["/bin/sh", "/config-src/entrypoint.sh"]
+    restart: unless-stopped
+    depends_on:
+      secrets-init:
+        condition: service_completed_successfully
+    volumes:
+      - ./infra/mosquitto:/config-src:ro
+      - secrets:/secrets:ro
+      - mosquitto-data:/mosquitto/data
+    networks: [backend]
+    healthcheck:
+      test: ["CMD-SHELL", "nc -z 127.0.0.1 1883"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # ----------------------------------------------------------------- Thread
+  # Each container is one Thread device. The 802.15.4 radio is emulated by
+  # OpenThread with UDP multicast on the isolated "thread-radio" network.
+  thread-br:
+    <<: *thread-node
+    environment:
+      NODE_ROLE: br
+      NODE_ID: "1"
+      NODE_NAME: thread-br
+      RADIO_IF: 172.30.0.11
+      MQTT_HOST: mosquitto
+      MQTT_USER: thread-gw
+      MQTT_PASSWORD_FILE: /secrets/mqtt_thread-gw.pw
+    volumes:
+      - secrets:/secrets:ro
+      - thread-br-data:/data
+    networks:
+      thread-radio: { ipv4_address: 172.30.0.11 }
+      backend: {}
+
+  thread-router-1:
+    <<: *thread-node
+    environment:
+      NODE_ROLE: router
+      NODE_ID: "2"
+      NODE_NAME: thread-router-1
+      RADIO_IF: 172.30.0.12
+      TELEMETRY_PERIOD: "10"
+    volumes:
+      - secrets:/secrets:ro
+      - thread-router-1-data:/data
+    networks:
+      thread-radio: { ipv4_address: 172.30.0.12 }
+
+  thread-med-1:
+    <<: *thread-node
+    environment:
+      NODE_ROLE: med
+      NODE_ID: "3"
+      NODE_NAME: thread-med-1
+      RADIO_IF: 172.30.0.13
+      TELEMETRY_PERIOD: "10"
+    volumes:
+      - secrets:/secrets:ro
+      - thread-med-1-data:/data
+    networks:
+      thread-radio: { ipv4_address: 172.30.0.13 }
+
+  thread-sed-1:
+    <<: *thread-node
+    environment:
+      NODE_ROLE: sed
+      NODE_ID: "4"
+      NODE_NAME: thread-sed-1
+      RADIO_IF: 172.30.0.14
+      TELEMETRY_PERIOD: "30"
+      SED_POLL_PERIOD_MS: "15000"
+    volumes:
+      - secrets:/secrets:ro
+      - thread-sed-1-data:/data
+    networks:
+      thread-radio: { ipv4_address: 172.30.0.14 }
+
+networks:
+  backend: {}
+  # Not "internal": Docker drops multicast on internal networks, and the
+  # simulated 802.15.4 radio is UDP multicast. No port is published on it.
+  thread-radio:
+    ipam:
+      config:
+        - subnet: 172.30.0.0/24
+
+volumes:
+  secrets:
+  mosquitto-data:
+  thread-br-data:
+  thread-router-1-data:
+  thread-med-1-data:
+  thread-sed-1-data:

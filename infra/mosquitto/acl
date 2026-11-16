@@ -1,0 +1,18 @@
+# Per-topic rights. Anything not listed is denied.
+
+# Debug account (read-only, used for demos with mosquitto_sub)
+user admin
+topic read #
+
+# Thread border node: publishes Thread data, receives poll commands
+user thread-gw
+topic write iot/thread/#
+topic write status/gateway/#
+topic read cmd/thread/#
+
+# Platform (ingest + API): reads raw data from every network, sends commands
+user platform
+topic read iot/#
+topic read status/#
+topic write cmd/#
+topic readwrite platform/#
