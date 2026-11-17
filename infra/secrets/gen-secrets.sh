@@ -31,6 +31,9 @@ make postgres_chirpstack.pw 'A-Za-z0-9' 32
 make chirpstack_api_secret 'A-Za-z0-9' 48
 make chirpstack_admin.pw 'A-Za-z0-9' 24
 
+# Platform database password
+make postgres_platform.pw 'A-Za-z0-9' 32
+
 # LoRaWAN devices: DevEUI (16 hex) + AppKey (32 hex), one key per device
 for node in lorawan-node-1 lorawan-node-2 lorawan-node-3; do
   make "${node}.keys" '0-9a-f' 48
@@ -39,5 +42,8 @@ done
 # ChirpStack and its gateway bridge run as "nobody" (uid 65534)
 chown 65534:65534 "$DIR/postgres_chirpstack.pw" "$DIR/chirpstack_api_secret" \
   "$DIR/mqtt_chirpstack.pw" "$DIR/mqtt_gw-bridge.pw"
+
+# The platform runs as uid 10001
+chown 10001:10001 "$DIR/postgres_platform.pw" "$DIR/mqtt_platform.pw"
 
 ls -l "$DIR"

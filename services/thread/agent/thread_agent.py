@@ -116,19 +116,24 @@ class SensorModel:
         return m
 
 
-async def link_quality(cli: OtCli) -> int | None:
-    """Best average RSSI (dBm) towards a router neighbour (the parent for a child)."""
-    out = await cli.try_cmd("neighbor table")
-    best = None
-    for line in out or []:
-        cols = [c.strip() for c in line.strip("|").split("|")]
-        if len(cols) >= 4 and cols[0] == "R":
-            try:
-                rssi = int(cols[3])
-            except ValueError:
-                continue
-            best = rssi if best is None else max(best, rssi)
-    return best
+async def link_quality(cli: OtCli) -> dict:
+    """Routers (FTD): best average RSSI (dBm) towards a router neighbour.
+    End devices (MTD, no neighbour table): link quality (0-3) to the parent."""
+    if ROLE == "router":
+        best = None
+        for line in await cli.try_cmd("neighbor table") or []:
+            cols = [c.strip() for c in line.strip("|").split("|")]
+            if len(cols) >= 4 and cols[0] == "R":
+                try:
+                    rssi = int(cols[3])
+                except ValueError:
+                    continue
+                best = rssi if best is None else max(best, rssi)
+        return {"q": best} if best is not None else {}
+    for line in await cli.try_cmd("parent") or []:
+        if line.startswith("Link Quality In:"):
+            return {"l": int(line.split(":")[1])}
+    return {}
 
 
 async def run_sensor(cli: OtCli):
@@ -184,9 +189,7 @@ async def run_sensor(cli: OtCli):
         seq += 1
         m = model.step()
         payload = {"id": eui64, "a": iid, "s": seq, **m}
-        q = await link_quality(cli)
-        if q is not None:
-            payload["q"] = q
+        payload.update(await link_quality(cli))
         body = compact(payload)
         await cli.try_cmd(f"coap set {body}")
         await cli.try_cmd(f"coap post {dest} telemetry non-con {body}")
@@ -380,7 +383,7 @@ class Border:
                 "pressure": data.get("p"),
                 "battery": data.get("b"),
             },
-            "link": {"rssi_dbm": data.get("q")},
+            "link": {"rssi_dbm": data.get("q"), "link_quality": data.get("l")},
             "meta": {"ml_eid": info.get("ml_eid"), "src_addr": src, "role": info.get("role")},
         }
         self.publish(f"iot/thread/{node_id}/telemetry", msg)

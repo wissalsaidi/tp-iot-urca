@@ -340,6 +340,52 @@ services:
     networks:
       lorawan-radio: { ipv4_address: 172.32.0.33 }
 
+  # --------------------------------------------------------------- Platform
+  # Ingestion (MQTT -> validation -> deduplication -> PostgreSQL), REST API,
+  # live events (SSE) and React dashboard: http://localhost:8070
+  platform-db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    depends_on:
+      secrets-init:
+        condition: service_completed_successfully
+    environment:
+      POSTGRES_USER: platform
+      POSTGRES_DB: platform
+      POSTGRES_PASSWORD_FILE: /secrets/postgres_platform.pw
+    volumes:
+      - secrets:/secrets:ro
+      - platform-db-data:/var/lib/postgresql/data
+    networks: [platform-core]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U platform -d platform"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  platform:
+    build: ./services/platform
+    image: tp-iot/platform:local
+    restart: unless-stopped
+    depends_on:
+      platform-db: { condition: service_healthy }
+      mosquitto: { condition: service_healthy }
+    environment:
+      DB_HOST: platform-db
+      DB_PASSWORD_FILE: /secrets/postgres_platform.pw
+      MQTT_HOST: mosquitto
+      MQTT_PASSWORD_FILE: /secrets/mqtt_platform.pw
+    volumes:
+      - secrets:/secrets:ro
+    networks: [platform-core, backend]
+    ports:
+      - "127.0.0.1:8070:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
 networks:
   backend: {}
   zigbee-radio:
@@ -352,6 +398,8 @@ networks:
         - subnet: 172.32.0.0/24
   lorawan-backhaul: {}
   lorawan-core:
+    internal: true
+  platform-core:
     internal: true
   # Not "internal": Docker drops multicast on internal networks, and the
   # simulated 802.15.4 radio is UDP multicast. No port is published on it.
@@ -372,6 +420,7 @@ volumes:
   zigbee-sed-1-data:
   zigbee-sed-2-data:
   postgres-data:
+  platform-db-data:
   redis-data:
   lorawan-node-1-data:
   lorawan-node-2-data:

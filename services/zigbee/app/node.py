@@ -23,7 +23,8 @@ SLEEPY = os.environ.get("SLEEPY", "false").lower() == "true"
 REPORT_PERIOD = float(os.environ.get("REPORT_PERIOD", "10"))
 AWAKE_S = float(os.environ.get("AWAKE_S", "5"))  # sleepy: radio on after each wake-up
 SLEEP_CYCLE_S = float(os.environ.get("SLEEP_CYCLE_S", "30"))  # sleepy: wake-up period
-INVALID_RATE = float(os.environ.get("INVALID_RATE", "0.03"))
+# Per attribute report: 4 reports per measurement, so ~3 % of the measurements
+INVALID_RATE = float(os.environ.get("INVALID_RATE", "0.008"))
 RADIO_IF = os.environ["RADIO_IF"]
 LINK_BUDGET = int(os.environ.get("LINK_BUDGET", "200"))
 MODEL = os.environ.get("MODEL", "TP-THP-01")
