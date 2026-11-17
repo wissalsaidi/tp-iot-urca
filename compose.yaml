@@ -48,6 +48,17 @@ services:
       timeout: 3s
       retries: 10
 
+  # Self test (not started by "up"): docker compose --profile test run --rm selftest
+  selftest:
+    profiles: [test]
+    image: tp-iot/zigbee:local
+    pull_policy: never
+    command: ["python", "-u", "/tools/selftest.py"]
+    volumes:
+      - secrets:/secrets:ro
+      - ./tools:/tools:ro
+    networks: [backend]
+
   # ----------------------------------------------------------------- Thread
   # Each container is one Thread device. The 802.15.4 radio is emulated by
   # OpenThread with UDP multicast on the isolated "thread-radio" network.
