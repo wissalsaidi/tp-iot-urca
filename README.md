@@ -20,6 +20,13 @@ Aucune autre action. Le premier lancement télécharge les images et compile Ope
 | http://localhost:8070/docs | Documentation interactive de l'API (OpenAPI) |
 | http://localhost:8085 | Interface ChirpStack — utilisateur `admin`, mot de passe : `docker compose exec mosquitto cat /secrets/chirpstack_admin.pw` |
 
+**Bases de données (optionnel)** : `docker compose --profile tools up -d adminer` puis http://localhost:8090
+
+| Base | Système | Serveur | Utilisateur | Base | Mot de passe |
+|---|---|---|---|---|---|
+| Plateforme (mesures, nœuds, rejets, interrogations) | PostgreSQL | `platform-db` | `platform` | `platform` | `docker compose exec mosquitto cat /secrets/postgres_platform.pw` |
+| ChirpStack | PostgreSQL | `postgres` | `chirpstack` | `chirpstack` | `docker compose exec mosquitto cat /secrets/postgres_chirpstack.pw` |
+
 Arrêt : `docker compose down` (les données sont conservées) · remise à zéro complète : `docker compose down -v`.
 
 ## Vérification automatique

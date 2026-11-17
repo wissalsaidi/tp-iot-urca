@@ -67,6 +67,19 @@ services:
       - ./tools:/tools:ro
     networks: [backend]
 
+  # Database web interface (optional, not started by a plain "up"):
+  #   docker compose --profile tools up -d adminer   ->  http://localhost:8090
+  adminer:
+    profiles: [tools]
+    image: adminer:4.8.1
+    restart: unless-stopped
+    environment:
+      ADMINER_DEFAULT_SERVER: platform-db
+    # backend: needed to publish the port (internal networks have no gateway)
+    networks: [backend, platform-core, lorawan-core]
+    ports:
+      - "127.0.0.1:8090:8080"
+
   # Replay attack demo: docker compose --profile test run --rm lorawan-replay
   lorawan-replay:
     profiles: [test]
