@@ -48,8 +48,10 @@ export const STATE_LABELS = { online: "En ligne", late: "En retard", lost: "Perd
 export const nodeKey = (n) => `${n.network}/${n.node_id}`;
 
 export function nodeState(node, now) {
-  if (!node.last_seen) return { state: "lost", age: null };
-  const age = (now - new Date(node.last_seen).getTime()) / 1000;
+  const heard = node.last_heard || node.last_seen;
+  if (!heard) return { state: "lost", age: null };
+  // State from the last message heard (even rejected), not only valid measurements
+  const age = (now - new Date(heard).getTime()) / 1000;
   const state = age <= node.late_after_s ? "online" : age <= node.lost_after_s ? "late" : "lost";
   return { state, age };
 }

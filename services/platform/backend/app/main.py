@@ -100,7 +100,8 @@ def health():
 def nodes():
     out = []
     for n in state["db"].nodes():
-        st, age, late_after, lost_after = node_state(n["network"], n["last_seen"], n["period_s"])
+        # State from the last message heard (even rejected); values age from the last valid one
+        st, age, late_after, lost_after = node_state(n["network"], n["last_heard"] or n["last_seen"], n["period_s"])
         out.append({**n, "state": st, "age_s": age, "late_after_s": late_after, "lost_after_s": lost_after})
     return out
 

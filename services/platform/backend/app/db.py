@@ -81,6 +81,9 @@ create table if not exists polls (
     result       jsonb
 );
 create index if not exists polls_open on polls (state) where state in ('sent', 'pending');
+
+-- last message of any kind (even rejected): the node is alive
+alter table nodes add column if not exists last_heard timestamptz;
 """
 
 
@@ -126,6 +129,11 @@ class Database:
                     role = coalesce(excluded.role, nodes.role),
                     meta = nodes.meta || excluded.meta""",
                (network, node_id, name, role, json.dumps(meta or {})))
+
+    def touch(self, network, node_id):
+        """The node sent something (valid or not): it is alive."""
+        self.q("""insert into nodes (network, node_id, last_heard) values (%s, %s, now())
+                  on conflict (network, node_id) do update set last_heard = now()""", (network, node_id))
 
     def node(self, network, node_id):
         return self.q("select * from nodes where network=%s and node_id=%s", (network, node_id), one=True)

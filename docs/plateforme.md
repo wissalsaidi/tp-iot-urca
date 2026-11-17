@@ -9,7 +9,7 @@ Tableau de bord : **http://localhost:8070** · documentation de l'API générée
 | Ingestion MQTT | Python, `paho-mqtt` | même langage que les simulateurs |
 | API REST + temps réel | **FastAPI** + **Server-Sent Events** | API typée, documentation OpenAPI automatique ; SSE = flux serveur → navigateur avec reconnexion native (diapo 77) |
 | Stockage | **PostgreSQL 16** (conteneur `platform-db`, séparé de celui de ChirpStack) | requêtes d'historique, contraintes, transactions ; isolation des données de la plateforme |
-| Tableau de bord | **React 18 + Vite + Recharts** | composants, graphiques ; **compilé dans l'image Docker** (étape Node.js), la machine cible n'a besoin que de Docker |
+| Tableau de bord | **React 18 + Vite + Recharts** | composants, graphiques ; **compilé dans l'image Docker** (étape Node.js), la machine cible n'a besoin que de Docker. Interface sobre : un tableau par réseau, mini-courbe de température, panneau latéral avec l'historique des 4 mesures, fil d'activité (changements d'état, interrogations, rejets) |
 
 Mode de comparaison : `http://localhost:8070/?mode=polling` remplace SSE par des requêtes HTTP toutes les 3 s.
 
@@ -62,7 +62,9 @@ Les requêtes SQL sont toutes paramétrées (pas d'injection), React échappe le
 
 Chaque nœud a son rythme : la plateforme **estime sa période d'émission** (moyenne glissante des intervalles entre mesures périodiques ; un intervalle > 2 périodes est une panne et n'est pas pris en compte).
 
-* **en ligne** : dernière mesure il y a moins de 2 × période + 5 s
+L'état se calcule sur le **dernier message reçu du nœud, même rejeté** (colonne « Vu il y a ») : un nœud qui envoie une valeur hors plage est vivant. L'âge des valeurs affichées, lui, est celui de la dernière mesure valide.
+
+* **en ligne** : dernier message il y a moins de 2 × période + 5 s
 * **en retard** : moins de 4 × période + 10 s
 * **perdu** : au-delà
 

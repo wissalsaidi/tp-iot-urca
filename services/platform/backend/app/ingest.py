@@ -219,6 +219,8 @@ class Ingest:
             node_id = m.get("node_id")
             validate(m)
         except Rejected as exc:
+            if node_id and ID_RE.match(str(node_id)):
+                self.db.touch(network, node_id)  # invalid data, but the node is alive
             self._reject(network, node_id, str(exc), raw)
             return
         except (TypeError, KeyError, ValueError, AttributeError) as exc:
@@ -226,6 +228,7 @@ class Ingest:
             return
 
         self.db.upsert_node(network, m["node_id"], m.get("name"), m.get("role"), m.get("meta"))
+        self.db.touch(network, m["node_id"])
         if m.get("poll_token") is not None:
             self.polls.on_lorawan_answer(m["node_id"], m["poll_token"], m)
 
