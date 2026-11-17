@@ -20,12 +20,12 @@ Aucune autre action. Le premier lancement télécharge les images et compile Ope
 | http://localhost:8070/docs | Documentation interactive de l'API (OpenAPI) |
 | http://localhost:8085 | Interface ChirpStack — utilisateur `admin`, mot de passe : `docker compose exec mosquitto cat /secrets/chirpstack_admin.pw` |
 
-**Bases de données (optionnel)** : `docker compose --profile tools up -d adminer` puis http://localhost:8090
+**Bases de données (optionnel)** : `docker compose --profile tools up -d adminer`, puis
 
-| Base | Système | Serveur | Utilisateur | Base | Mot de passe |
-|---|---|---|---|---|---|
-| Plateforme (mesures, nœuds, rejets, interrogations) | PostgreSQL | `platform-db` | `platform` | `platform` | `docker compose exec mosquitto cat /secrets/postgres_platform.pw` |
-| ChirpStack | PostgreSQL | `postgres` | `chirpstack` | `chirpstack` | `docker compose exec mosquitto cat /secrets/postgres_chirpstack.pw` |
+* http://localhost:8090 : base de la **plateforme** (mesures, nœuds, rejets, compteurs, interrogations)
+* http://localhost:8090/?pgsql=postgres&username=chirpstack&db=chirpstack&ns=public : base de **ChirpStack**
+
+Connexion automatique (extension `infra/adminer/tp-autologin.php` qui lit les mots de passe générés) ; outil de développement publié sur `127.0.0.1` uniquement, absent d'un `docker compose up` normal.
 
 Arrêt : `docker compose down` (les données sont conservées) · remise à zéro complète : `docker compose down -v`.
 

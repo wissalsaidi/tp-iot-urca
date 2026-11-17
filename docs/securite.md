@@ -31,6 +31,7 @@ Autres protections :
 | **PSKd Thread commun et joker `*`** | Tout objet connaissant le PSKd peut rejoindre le réseau | Un PSKd par objet, enregistré par son EUI-64 |
 | **CoAP sans DTLS au niveau application** (Thread) | Protection uniquement par la clé du maillage | CoAPS (DTLS) ou OSCORE de bout en bout |
 | **Équipements Zigbee : pas de contrôle du compteur des trames du coordinateur** | Un ordre du coordinateur pourrait être rejoué vers un équipement | Vérification du compteur côté équipement |
+| **Adminer avec connexion automatique** (profil `tools`, optionnel) | Sur la machine, l'ouverture de http://localhost:8090 donne accès aux deux bases sans mot de passe | Ne pas lancer en production ; sinon authentification devant l'outil |
 | **Compte MQTT `admin` en lecture de tout** | Utile pour la démonstration, trop large en production | À supprimer ou restreindre |
 | **Réseaux radio simulés non `internal`** | Docker bloque le multicast sur les réseaux `internal` : un conteneur ajouté à ces réseaux pourrait écouter (les trames restent chiffrées) | Sans objet en vrai (radio physique) |
 | **Pas de limitation de débit** (API, MQTT) | Saturation possible par un client malveillant | Rate limiting, quotas Mosquitto |

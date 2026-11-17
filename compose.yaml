@@ -73,8 +73,13 @@ services:
     profiles: [tools]
     image: adminer:4.8.1
     restart: unless-stopped
+    # root only to read the generated database passwords (auto-login plugin)
+    user: root
     environment:
       ADMINER_DEFAULT_SERVER: platform-db
+    volumes:
+      - secrets:/secrets:ro
+      - ./infra/adminer/tp-autologin.php:/var/www/html/plugins-enabled/tp-autologin.php:ro
     # backend: needed to publish the port (internal networks have no gateway)
     networks: [backend, platform-core, lorawan-core]
     ports:
