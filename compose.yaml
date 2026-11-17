@@ -20,6 +20,14 @@ x-zigbee-node: &zigbee-node
     secrets-init:
       condition: service_completed_successfully
 
+x-lorawan: &lorawan
+  image: tp-iot/lorawan:local
+  pull_policy: never
+  restart: unless-stopped
+  depends_on:
+    secrets-init:
+      condition: service_completed_successfully
+
 services:
   # ------------------------------------------------------------------ infra
   secrets-init:
@@ -58,6 +66,16 @@ services:
       - secrets:/secrets:ro
       - ./tools:/tools:ro
     networks: [backend]
+
+  # Replay attack demo: docker compose --profile test run --rm lorawan-replay
+  lorawan-replay:
+    profiles: [test]
+    image: tp-iot/lorawan:local
+    pull_policy: never
+    entrypoint: ["python", "-u", "/tools/lorawan_replay.py"]
+    volumes:
+      - ./tools:/tools:ro
+    networks: [lorawan-radio]
 
   # ----------------------------------------------------------------- Thread
   # Each container is one Thread device. The 802.15.4 radio is emulated by
@@ -190,12 +208,151 @@ services:
     networks:
       zigbee-radio: { ipv4_address: 172.31.0.13 }
 
+  # ---------------------------------------------------------------- LoRaWAN
+  # ChirpStack v4 network server (+ PostgreSQL, Redis, Gateway Bridge),
+  # provisioned through its API, 2 simulated gateways (Semtech UDP) and
+  # 3 class A nodes producing real LoRaWAN frames (AES + MIC).
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    depends_on:
+      secrets-init:
+        condition: service_completed_successfully
+    environment:
+      POSTGRES_USER: chirpstack
+      POSTGRES_DB: chirpstack
+      POSTGRES_PASSWORD_FILE: /secrets/postgres_chirpstack.pw
+    volumes:
+      - secrets:/secrets:ro
+      - ./infra/chirpstack/initdb.sql:/docker-entrypoint-initdb.d/initdb.sql:ro
+      - postgres-data:/var/lib/postgresql/data
+    networks: [lorawan-core]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U chirpstack -d chirpstack"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: redis-server --save 300 1 --save 60 100 --appendonly no
+    volumes:
+      - redis-data:/data
+    networks: [lorawan-core]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  chirpstack:
+    image: chirpstack/chirpstack:4.19.2
+    entrypoint: ["/bin/sh", "/entrypoint.sh"]
+    restart: unless-stopped
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+      mosquitto: { condition: service_healthy }
+    volumes:
+      - secrets:/secrets:ro
+      - ./infra/chirpstack/chirpstack.toml:/etc/chirpstack/chirpstack.toml:ro
+      - ./infra/chirpstack/region_eu868.toml:/etc/chirpstack/region_eu868.toml:ro
+      - ./infra/chirpstack/entrypoint.sh:/entrypoint.sh:ro
+    networks: [lorawan-core, backend]
+    # Web interface for the demo, reachable from this PC only
+    ports:
+      - "127.0.0.1:8085:8080"
+    healthcheck:
+      test: ["CMD-SHELL", "nc -z 127.0.0.1 8080"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
+  chirpstack-gateway-bridge:
+    image: chirpstack/chirpstack-gateway-bridge:4.1.2
+    entrypoint: ["/bin/sh", "/entrypoint.sh"]
+    restart: unless-stopped
+    depends_on:
+      mosquitto: { condition: service_healthy }
+    volumes:
+      - secrets:/secrets:ro
+      - ./infra/gateway-bridge/chirpstack-gateway-bridge.toml:/etc/chirpstack-gateway-bridge/chirpstack-gateway-bridge.toml:ro
+      - ./infra/gateway-bridge/entrypoint.sh:/entrypoint.sh:ro
+    networks: [backend, lorawan-backhaul]
+
+  lorawan-provision:
+    <<: *lorawan
+    build: ./services/lorawan
+    restart: on-failure
+    depends_on:
+      chirpstack: { condition: service_healthy }
+    environment:
+      ROLE: provision
+      CHIRPSTACK_API: chirpstack:8080
+      UPLINK_PERIOD: "30"
+    volumes:
+      - secrets:/secrets
+    networks: [lorawan-core]
+
+  lorawan-gw-1:
+    <<: *lorawan
+    environment:
+      ROLE: gateway
+      GATEWAY_NAME: lorawan-gw-1
+      GATEWAY_EUI: 0016c001ff100001
+      RADIO_IF: 172.32.0.21
+      RSSI_BASE: "-60"
+    networks:
+      lorawan-radio: { ipv4_address: 172.32.0.21 }
+      lorawan-backhaul: {}
+
+  lorawan-gw-2:
+    <<: *lorawan
+    environment:
+      ROLE: gateway
+      GATEWAY_NAME: lorawan-gw-2
+      GATEWAY_EUI: 0016c001ff100002
+      RADIO_IF: 172.32.0.22
+      RSSI_BASE: "-75"
+    networks:
+      lorawan-radio: { ipv4_address: 172.32.0.22 }
+      lorawan-backhaul: {}
+
+  lorawan-node-1:
+    <<: *lorawan
+    environment: { ROLE: node, NODE_NAME: lorawan-node-1, RADIO_IF: 172.32.0.31, UPLINK_PERIOD: "30" }
+    volumes: [secrets:/secrets:ro, lorawan-node-1-data:/data]
+    networks:
+      lorawan-radio: { ipv4_address: 172.32.0.31 }
+
+  lorawan-node-2:
+    <<: *lorawan
+    environment: { ROLE: node, NODE_NAME: lorawan-node-2, RADIO_IF: 172.32.0.32, UPLINK_PERIOD: "30" }
+    volumes: [secrets:/secrets:ro, lorawan-node-2-data:/data]
+    networks:
+      lorawan-radio: { ipv4_address: 172.32.0.32 }
+
+  lorawan-node-3:
+    <<: *lorawan
+    environment: { ROLE: node, NODE_NAME: lorawan-node-3, RADIO_IF: 172.32.0.33, UPLINK_PERIOD: "60" }
+    volumes: [secrets:/secrets:ro, lorawan-node-3-data:/data]
+    networks:
+      lorawan-radio: { ipv4_address: 172.32.0.33 }
+
 networks:
   backend: {}
   zigbee-radio:
     ipam:
       config:
         - subnet: 172.31.0.0/24
+  lorawan-radio:
+    ipam:
+      config:
+        - subnet: 172.32.0.0/24
+  lorawan-backhaul: {}
+  lorawan-core:
+    internal: true
   # Not "internal": Docker drops multicast on internal networks, and the
   # simulated 802.15.4 radio is UDP multicast. No port is published on it.
   thread-radio:
@@ -214,3 +371,8 @@ volumes:
   zigbee-router-1-data:
   zigbee-sed-1-data:
   zigbee-sed-2-data:
+  postgres-data:
+  redis-data:
+  lorawan-node-1-data:
+  lorawan-node-2-data:
+  lorawan-node-3-data:

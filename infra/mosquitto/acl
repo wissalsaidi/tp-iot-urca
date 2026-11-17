@@ -15,11 +15,24 @@ user zigbee-gw
 topic write zigbee2mqtt/#
 topic read zigbee2mqtt/+/get
 
+# ChirpStack Gateway Bridge: gateway events up, gateway commands down
+user gw-bridge
+topic write eu868/gateway/+/event/#
+topic write eu868/gateway/+/state/#
+topic read eu868/gateway/+/command/#
+
+# ChirpStack network server: gateway backend + application integration
+user chirpstack
+topic readwrite eu868/gateway/#
+topic readwrite application/#
+
 # Platform (ingest + API): reads raw data from every network, sends commands
 user platform
 topic read iot/#
 topic read zigbee2mqtt/#
 topic write zigbee2mqtt/+/get
+topic read application/+/device/+/event/#
+topic write application/+/device/+/command/down
 topic read status/#
 topic write cmd/#
 topic readwrite platform/#

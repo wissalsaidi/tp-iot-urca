@@ -1,0 +1,40 @@
+# ChirpStack v4 - adapted from github.com/chirpstack/chirpstack-docker.
+# $VARIABLES are substituted by ChirpStack from the environment, which the
+# entrypoint fills from the generated secrets: no password in this file.
+
+[logging]
+  level="info"
+
+[postgresql]
+  dsn="postgres://chirpstack:$POSTGRESQL_PASSWORD@postgres/chirpstack?sslmode=disable"
+  max_open_connections=10
+  min_idle_connections=0
+
+[redis]
+  servers=["redis://redis/"]
+  tls_enabled=false
+  cluster=false
+
+[network]
+  net_id="000000"
+  enabled_regions=["eu868"]
+  # Copies of the same uplink received by several gateways within this delay
+  # are merged into one (scenario "message reçu par deux passerelles").
+  deduplication_delay="200ms"
+
+[api]
+  bind="0.0.0.0:8080"
+  secret="$API_SECRET"
+
+[integration]
+  enabled=["mqtt"]
+
+  [integration.mqtt]
+    server="tcp://mosquitto:1883/"
+    json=true
+    username="chirpstack"
+    password="$MQTT_PASSWORD"
+    qos=1
+    clean_session=false
+    client_id="chirpstack-integration"
+    event_topic="application/{{application_id}}/device/{{dev_eui}}/event/{{event}}"

@@ -2,15 +2,18 @@
 
 Run with:  docker compose --profile test run --rm selftest
 
-Checks, for Thread and Zigbee:
-  1. the gateway is online (retained status topic)
+Checks, for Thread, Zigbee and LoRaWAN:
+  1. the Thread / Zigbee gateways are online (retained status topic)
   2. every expected node publishes measurements
-  3. a poll (CoAP GET / ZCL Read Attributes) reaches "success" on every node
-     (or "pending" then "success" for sleepy nodes)
+  3. a poll reaches "success" on every node: CoAP GET (Thread), ZCL Read
+     Attributes (Zigbee), class A downlink answered by the next uplinks (LoRaWAN)
 """
 
+import base64
 import json
 import os
+import random
+import struct
 import sys
 import threading
 import time
@@ -23,12 +26,15 @@ ZIGBEE_NODES = {"zigbee-router-1", "zigbee-sed-1", "zigbee-sed-2"}
 # Sleeps 55 s, longer than the 25 s read timeout: "pending -> expired" is the
 # expected answer when the read starts just after it fell asleep.
 MAY_EXPIRE = {"zigbee-sed-2"}
+LORAWAN_NODES = {"lorawan-node-1", "lorawan-node-2", "lorawan-node-3"}
 LISTEN_S = float(os.environ.get("LISTEN_S", "75"))
-POLL_TIMEOUT_S = float(os.environ.get("POLL_TIMEOUT_S", "70"))
+POLL_TIMEOUT_S = float(os.environ.get("POLL_TIMEOUT_S", "150"))  # LoRaWAN class A: next uplink
 
 lock = threading.Lock()
-seen = {"thread": {}, "zigbee": {}}  # name -> count of measurements
-invalid = {"thread": 0, "zigbee": 0}
+seen = {"thread": {}, "zigbee": {}, "lorawan": {}}  # name -> count of measurements
+invalid = {"thread": 0, "zigbee": 0, "lorawan": 0}
+lora_tokens = {}  # token -> request id
+lora_dev = {}  # dev_eui -> request id
 gateways = {}
 thread_ids = {}  # eui64 -> name
 polls = {}  # request id -> list of states
@@ -40,7 +46,8 @@ def out_of_range(m: dict) -> bool:
 
 
 def on_connect(c, u, f, rc, p):
-    c.subscribe([("iot/thread/#", 1), ("zigbee2mqtt/#", 1), ("status/#", 1)])
+    c.subscribe([("iot/thread/#", 1), ("zigbee2mqtt/#", 1), ("status/#", 1),
+                 ("application/+/device/+/event/up", 1), ("application/+/device/+/event/txack", 1)])
 
 
 def on_message(c, u, msg):
@@ -63,6 +70,18 @@ def on_message(c, u, msg):
             polls.setdefault(data["request_id"], []).append(data["state"])
         elif t.startswith("zigbee2mqtt/") and t.endswith("/get/status"):
             polls.setdefault(data["transaction"], []).append(data["state"])
+        elif t.startswith("application/") and t.endswith("/event/txack"):
+            rid = lora_dev.get(data["deviceInfo"]["devEui"])
+            if rid and polls[rid][-1] == "sent":
+                polls[rid].append("pending")  # downlink sent in RX1/RX2, waiting for the answer
+        elif t.startswith("application/") and t.endswith("/event/up"):
+            name = data["deviceInfo"]["deviceName"]
+            obj = data.get("object") or {}
+            seen["lorawan"][name] = seen["lorawan"].get(name, 0) + 1
+            invalid["lorawan"] += out_of_range(obj)
+            rid = lora_tokens.get(int(obj.get("poll_token", -1)))
+            if rid:
+                polls[rid].append("success")
         elif t.startswith("zigbee2mqtt/") and t.count("/") == 1 and "bridge" not in t:
             name = t.split("/")[1]
             seen["zigbee"][name] = seen["zigbee"].get(name, 0) + 1
@@ -90,11 +109,25 @@ def main() -> int:
         rid = f"selftest-{name}-{uuid.uuid4().hex[:4]}"
         requests[rid] = name
         c.publish(f"zigbee2mqtt/{name}/get", json.dumps({"transaction": rid}), qos=1)
+    with open("/secrets/lorawan_application_id") as f:
+        app_id = f.read().strip()
+    for name in sorted(LORAWAN_NODES):
+        with open(f"/secrets/{name}.keys") as f:
+            dev_eui = f.read().strip()[:16]
+        token = random.randint(1, 0xFFFF)
+        rid = f"selftest-{name}-{token}"
+        with lock:
+            requests[rid], lora_tokens[token], lora_dev[dev_eui] = name, rid, rid
+            polls[rid] = ["sent"]
+        down = {"devEui": dev_eui, "confirmed": False, "fPort": 10,
+                "data": base64.b64encode(bytes([1]) + struct.pack(">H", token)).decode()}
+        c.publish(f"application/{app_id}/device/{dev_eui}/command/down", json.dumps(down), qos=1)
 
     deadline = time.time() + max(LISTEN_S, POLL_TIMEOUT_S)
     while time.time() < deadline:
         with lock:
             done = all(polls.get(r, [""])[-1] in ("success", "expired", "failed") for r in requests)
+            done = done and all(seen["lorawan"].get(n) for n in LORAWAN_NODES)
         if done and time.time() > deadline - (max(LISTEN_S, POLL_TIMEOUT_S) - LISTEN_S):
             break
         time.sleep(1)
@@ -116,7 +149,7 @@ def main() -> int:
         print(f"  {'OK ' if state == 'online' else 'BAD'} {gw:18} {state}")
 
     print(f"== Measurements received in {LISTEN_S:.0f}+ s")
-    for net, expected in (("thread", THREAD_NODES), ("zigbee", ZIGBEE_NODES)):
+    for net, expected in (("thread", THREAD_NODES), ("zigbee", ZIGBEE_NODES), ("lorawan", LORAWAN_NODES)):
         for name in sorted(expected):
             n = seen[net].get(name, 0)
             ok &= n > 0
