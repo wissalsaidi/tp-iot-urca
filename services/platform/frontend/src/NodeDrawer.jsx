@@ -6,22 +6,28 @@ import { Status, PollTag } from "./widgets.jsx";
 
 function MetricChart({ rows, metric }) {
   const m = METRICS[metric];
-  const data = rows.map((r) => ({ t: new Date(r.ts).getTime(), v: r[metric] }));
-  const last = data.length ? data[data.length - 1].v : null;
+  // A gap of more than 5 min (node or platform stopped) breaks the line instead of bridging it
+  const data = [];
+  for (const r of rows) {
+    const t = new Date(r.ts).getTime();
+    if (data.length && t - data[data.length - 1].t > 5 * 60 * 1000) data.push({ t: t - 1, v: null });
+    data.push({ t, v: r[metric] });
+  }
+  const last = rows.length ? rows[rows.length - 1][metric] : null;
   return (
     <div className="chart">
       <div className="chart-head"><span>{m.label}</span><b>{fmt(last, m.digits)} {m.unit}</b></div>
       <ResponsiveContainer width="100%" height={110}>
         <LineChart data={data} margin={{ top: 4, right: 4, bottom: 0, left: 0 }}>
-          <CartesianGrid stroke="#f0f0f0" vertical={false} />
+          <CartesianGrid stroke="#1d3263" vertical={false} />
           <XAxis dataKey="t" type="number" scale="time" domain={["dataMin", "dataMax"]}
             tickFormatter={(t) => new Date(t).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}
-            stroke="#a3a3a3" fontSize={10} tickLine={false} axisLine={false} minTickGap={30} />
-          <YAxis domain={["auto", "auto"]} stroke="#a3a3a3" fontSize={10} width={38} tickLine={false} axisLine={false}
+            stroke="#5c7199" fontSize={10} tickLine={false} axisLine={false} minTickGap={30} />
+          <YAxis domain={["auto", "auto"]} stroke="#5c7199" fontSize={10} width={38} tickLine={false} axisLine={false}
             tickFormatter={(v) => fmt(v, m.digits)} />
-          <Tooltip contentStyle={{ border: "1px solid #e5e5e5", borderRadius: 6, fontSize: 12, boxShadow: "none" }}
+          <Tooltip contentStyle={{ background: "#13264f", border: "1px solid #1d3263", borderRadius: 8, fontSize: 12, color: "#e7eefb" }}
             labelFormatter={time} formatter={(v) => [`${fmt(v, m.digits + 1)} ${m.unit}`, m.label]} />
-          <Line type="monotone" dataKey="v" stroke="#171717" strokeWidth={1.4} dot={false} isAnimationActive={false} />
+          <Line type="monotone" dataKey="v" stroke="#22d3ee" strokeWidth={1.4} dot={false} isAnimationActive={false} />
         </LineChart>
       </ResponsiveContainer>
     </div>
@@ -62,6 +68,7 @@ export default function NodeDrawer({ node, live, polls, onClose, onPoll }) {
     ["DevAddr", meta.dev_addr],
     ["Passerelles", meta.gateways_seen?.join(", ")],
     ["Liaison", linkText(node.network, node.last_link)],
+    ["Dernière mesure valide", node.last_seen && new Date(node.last_seen).toLocaleTimeString("fr-FR")],
     ["Période", node.period_s ? `${fmt(node.period_s, 0)} s` : null],
     ["En retard après", `${fmt(node.late_after_s, 0)} s`],
     ["Perdu après", `${fmt(node.lost_after_s, 0)} s`],

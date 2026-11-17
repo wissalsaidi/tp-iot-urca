@@ -38,8 +38,8 @@ export function NetworkTable({ network, children, count }) {
         {/* fixed widths: the three network tables stay aligned */}
         <colgroup>
           <col style={{ width: 96 }} /><col /><col style={{ width: 92 }} /><col style={{ width: 72 }} />
-          <col style={{ width: 104 }} /><col style={{ width: 80 }} /><col style={{ width: 84 }} />
-          <col style={{ width: 70 }} /><col style={{ width: 58 }} /><col style={{ width: 78 }} /><col style={{ width: 150 }} />
+          <col style={{ width: 96 }} /><col style={{ width: 80 }} /><col style={{ width: 84 }} />
+          <col style={{ width: 70 }} /><col style={{ width: 58 }} /><col style={{ width: 70 }} /><col style={{ width: 196 }} />
         </colgroup>
         <thead>
           <tr>

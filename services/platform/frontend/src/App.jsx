@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Search } from "lucide-react";
+import { Search, Network, Waypoints, RadioTower, Database } from "lucide-react";
 import { get, post, subscribe, NETWORKS, POLL_LABELS, STATE_LABELS, nodeKey, nodeState, fmt, time } from "./api.js";
 import { PollTag } from "./widgets.jsx";
 import NodeRow, { NetworkTable } from "./NodeRow.jsx";
 import NodeDrawer from "./NodeDrawer.jsx";
+import Topology from "./Topology.jsx";
 
 function useNow(ms = 1000) {
   const [now, setNow] = useState(Date.now());
@@ -198,12 +199,43 @@ export default function App() {
       </header>
 
       <main className="page">
-        <section className="summary">
-          <Stat label="En ligne" value={`${count("online")} / ${enriched.length}`}
-            note={count("late") || count("lost") ? `${count("late")} en retard, ${count("lost")} perdu(s)` : "tous les nœuds répondent"} />
-          <Stat label="Messages reçus" value={nf.format(stats.total.received ?? 0)} by={stats.by_network} field="received" />
-          <Stat label="Rejetés" value={nf.format(stats.total.rejected ?? 0)} by={stats.by_network} field="rejected" />
-          <Stat label="Doublons écartés" value={nf.format(stats.total.deduplicated ?? 0)} by={stats.by_network} field="deduplicated" />
+        {view === "nodes" && (
+          <section className="hero">
+            <div className="hero-text">
+              <h1>Supervision de capteurs sur trois réseaux</h1>
+              <p>Chaque mesure suit ce chemin jusqu'à la plateforme. Un nœud s'allume quand il transmet ; cliquez dessus pour son historique.</p>
+            </div>
+            <Topology nodes={enriched} flash={flash} now={now} gateways={stats.gateways} onOpen={setSelected} />
+          </section>
+        )}
+
+        <section className="blocks">
+          {[["thread", Network], ["zigbee", Waypoints], ["lorawan", RadioTower]].map(([k, Icon]) => {
+            const ns = enriched.filter((n) => n.network === k);
+            const c = stats.by_network?.[k] || {};
+            return (
+              <button key={k} className={`block-card ${filter === k ? "active" : ""}`} onClick={() => { setView("nodes"); setFilter(filter === k ? "all" : k); }}>
+                <span className="icon-ring"><Icon size={20} strokeWidth={1.6} /></span>
+                <span className="block-name">{NETWORKS[k].label}</span>
+                <span className="block-desc">{NETWORKS[k].desc}</span>
+                <span className="block-nums">
+                  <span><b>{ns.filter((n) => n.state === "online").length}/{ns.length}</b> en ligne</span>
+                  <span><b>{nf.format(c.received ?? 0)}</b> reçus</span>
+                  <span><b>{nf.format(c.rejected ?? 0)}</b> rejetés</span>
+                </span>
+              </button>
+            );
+          })}
+          <div className="block-card static">
+            <span className="icon-ring"><Database size={20} strokeWidth={1.6} /></span>
+            <span className="block-name">Plateforme</span>
+            <span className="block-desc">validation · dédoublonnage · PostgreSQL</span>
+            <span className="block-nums">
+              <span><b>{count("online")}/{enriched.length}</b> en ligne</span>
+              <span><b>{nf.format(stats.total.received ?? 0)}</b> reçus</span>
+              <span><b>{nf.format(stats.total.deduplicated ?? 0)}</b> doublons</span>
+            </span>
+          </div>
         </section>
 
         {view === "nodes" && (
@@ -261,21 +293,6 @@ export default function App() {
             <span className="tdot" />
             <span><b>{nameOf(t.network, t.node_id)}</b> · {t.text}</span>
           </div>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-function Stat({ label, value, note, by, field }) {
-  return (
-    <div className="stat">
-      <div className="stat-label">{label}</div>
-      <div className="stat-value">{value}</div>
-      <div className="stat-note">
-        {note}
-        {by && Object.entries(NETWORKS).map(([k, n]) => (
-          <span key={k}>{n.label} {nf.format(by[k]?.[field] ?? 0)}</span>
         ))}
       </div>
     </div>
