@@ -11,6 +11,8 @@
 
 Un conteneur = un nœud Thread. Arrêter un nœud = `docker stop thread-sed-1`.
 
+**Rôles dynamiques** : le rôle indiqué ci-dessous est celui visé ; le rôle réel dépend de l'ordre de démarrage. Si `thread-router-1` démarre avant `thread-br`, c'est lui qui crée la partition et devient Leader, `thread-br` devient routeur (observé le 17/11/2026, puis inversé au redémarrage suivant). L'exigence « au moins un Leader, un routeur et deux objets terminaux » reste remplie. Chaque nœud transmet son rôle courant avec chaque mesure (`"m": "L" | "R" | "C"`) et le tableau de bord affiche le rôle réel.
+
 ## Topologie
 
 | Conteneur | Binaire | Rôle Thread | Rôle applicatif |

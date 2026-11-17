@@ -21,7 +21,9 @@ const curve = (x1, y1, x2, y2) => {
   return `M${x1},${y1} C${mx},${y1} ${mx},${y2} ${x2},${y2}`;
 };
 
-export default function Topology({ nodes, flash, now, gateways, onOpen }) {
+const ROLE_FR = { leader: "Leader", router: "Router", child: "Enfant" };
+
+export default function Topology({ nodes, flash, now, gateways, roles, onOpen }) {
   const active = (k) => flash[k] && now - flash[k] < 1500;
   const byNet = Object.fromEntries(Object.keys(LANES).map((n) => [n, nodes.filter((x) => x.network === n)]));
   const netActive = (n) => byNet[n].some((x) => active(nodeKey(x)));
@@ -59,7 +61,9 @@ export default function Topology({ nodes, flash, now, gateways, onOpen }) {
                   ))}
                   <g className={`tnode ${n.state} ${active(k) ? "on" : ""}`} onClick={() => onOpen(k)}>
                     <title>{`${n.name} : ${STATE_LABELS[n.state]}, vu il y a ${formatAge(n.age)}`}</title>
-                    <text x={X.node - 14} y={ny + 4} textAnchor="end" className="tnode-label">{n.name}</text>
+                    <text x={X.node - 14} y={ny + 4} textAnchor="end" className="tnode-label">
+                      {n.role === "Leader" ? `${n.name} · Leader` : n.name}
+                    </text>
                     <circle cx={X.node} cy={ny} r={7} />
                   </g>
                 </g>
@@ -80,7 +84,8 @@ export default function Topology({ nodes, flash, now, gateways, onOpen }) {
               <>
                 <path d={curve(gwX + 59, y, nextX - 59, LANES.zigbee + (net === "thread" ? -14 : 0))} className={`tlink ${netActive(net) ? "on" : ""}`} />
                 <Box x={gwX} y={y} title={net === "thread" ? "thread-br" : "zigbee-coordinator"}
-                  sub={net === "thread" ? "CoAP → MQTT" : "ZCL → MQTT"} ok={gwOk[net]} active={netActive(net)} />
+                  sub={net === "thread" ? `${ROLE_FR[roles?.["thread-br"]] || "Thread"} · CoAP → MQTT` : "ZCL → MQTT"}
+                  ok={gwOk[net]} active={netActive(net)} />
               </>
             )}
           </g>

@@ -67,7 +67,7 @@ Vérifie, en passant uniquement par le broker MQTT : passerelles en ligne, mesur
 | Arrêt d'un nœud | `docker compose stop thread-router-1` puis `start` | En retard (≈ 25 s), perdu (≈ 50 s), puis en ligne quelques secondes après le redémarrage |
 | Redémarrage du broker | `docker compose restart mosquitto` | Passerelles et plateforme reconnectées seules en ≈ 1 s |
 | Message reçu par deux passerelles | (permanent) | Chaque uplink est reçu par `lorawan-gw-1` et `-gw-2`, une seule mesure : colonne Liaison « 2 passerelles » |
-| Rejeu d'une trame LoRaWAN | `docker compose --profile test run --rm lorawan-replay lorawan-node-2 8` | Trame rejetée par ChirpStack : `UPLINK_F_CNT_RETRANSMISSION` (`docker compose logs chirpstack`) |
+| Rejeu d'une trame LoRaWAN | `docker compose --profile test run --rm lorawan-replay lorawan-node-2 8` | Trame rejetée par ChirpStack (`UPLINK_F_CNT_RETRANSMISSION`) : visible dans l'onglet **Journal** du tableau de bord, aucune mesure enregistrée en double |
 | Interrogation d'un nœud endormi | bouton « Interroger » sur `thread-sed-1`, `zigbee-sed-1/2` ou un nœud LoRaWAN | `envoyée → en attente → réussie`, ou `expirée` si le nœud dort plus longtemps que le délai |
 
 ## Interrogation d'un nœud (API)

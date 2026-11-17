@@ -199,6 +199,8 @@ async def run_sensor(cli: OtCli):
         m = model.step()
         payload = {"id": eui64, "a": iid, "s": seq, **m}
         payload.update(await link_quality(cli))
+        # Current Thread role (roles are dynamic: a router can become Leader)
+        payload["m"] = (await cli.value("state"))[:1].upper()  # L(eader) R(outer) C(hild)
         body = compact(payload)
         await cli.try_cmd(f"coap set {body}")
         await cli.try_cmd(f"coap post {dest} telemetry non-con {body}")
@@ -326,6 +328,16 @@ class Border:
         self.prefix = await mesh_local_prefix(cli)
         log.info("mesh-local prefix %s::/64", self.prefix)
         asyncio.create_task(self.commissioner_loop())
+        asyncio.create_task(self.status_loop())
+
+    async def status_loop(self):
+        """Publish the border node's own Thread role (it may not be the Leader)."""
+        while True:
+            role = await self.cli.try_cmd("state")
+            if role:
+                self.publish(f"status/gateway/{NODE_NAME}",
+                             {"state": "online", "thread_role": role[0], "ts": now_iso()}, retain=True)
+            await asyncio.sleep(20)
 
     async def commissioner_loop(self):
         pskd = read_secret(PSKD_FILE)
@@ -393,7 +405,8 @@ class Border:
                 "battery": data.get("b"),
             },
             "link": {"rssi_dbm": data.get("q"), "link_quality": data.get("l")},
-            "meta": {"ml_eid": info.get("ml_eid"), "src_addr": src, "role": info.get("role")},
+            "meta": {"ml_eid": info.get("ml_eid"), "src_addr": src, "role": info.get("role"),
+                     "thread_state": {"L": "leader", "R": "router", "C": "child"}.get(data.get("m"))},
         }
         self.publish(f"iot/thread/{node_id}/telemetry", msg)
 

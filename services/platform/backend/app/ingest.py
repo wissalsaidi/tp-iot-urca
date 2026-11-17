@@ -41,6 +41,7 @@ SUBSCRIPTIONS = [
     ("application/+/device/+/event/up", 1),
     ("application/+/device/+/event/join", 1),
     ("application/+/device/+/event/txack", 1),
+    ("application/+/device/+/event/log", 1),
 ]
 
 
@@ -87,6 +88,7 @@ class Ingest:
         self.polls = polls
         self.lock = threading.Lock()
         self.gateways = {}
+        self.gateway_roles = {}  # e.g. thread-br -> router / leader
         self.client = None
 
     # ---------------------------------------------------------------- MQTT
@@ -126,13 +128,16 @@ class Ingest:
             if t[3] == "telemetry":
                 self.measurement("thread", data, self.from_thread)
             elif t[3] == "info":
-                self.db.upsert_node("thread", t[2], data.get("name"), data.get("role"),
+                # role left untouched: the live Thread role comes with each measurement
+                self.db.upsert_node("thread", t[2], data.get("name"), None,
                                     {"ml_eid": data.get("ml_eid")})
                 self.emit("nodes", None)
             elif t[3] == "poll":
                 self.polls.on_gateway_status("thread", data.get("request_id"), data.get("state"), data)
         elif t[0] == "status" and t[1] == "gateway":
             self.gateways[t[2]] = data.get("state")
+            if data.get("thread_role"):
+                self.gateway_roles[t[2]] = data["thread_role"]
             self.emit("gateways", self.gateways)
         elif t[0] == "zigbee2mqtt":
             if t[1] == "bridge":
@@ -156,13 +161,25 @@ class Ingest:
                 self.emit("nodes", None)
             elif event == "txack":
                 self.polls.on_lorawan_txack(data.get("deviceInfo", {}).get("devEui"))
+            elif event == "log" and data.get("level") in ("WARNING", "ERROR"):
+                # Frames rejected by the network server itself (replay, bad MIC...)
+                dev = str(data.get("deviceInfo", {}).get("devEui", "")).lower() or None
+                ctx = data.get("context") or {}
+                fcnt = f", FCnt {ctx['f_cnt_up']}" if "f_cnt_up" in ctx else ""
+                self._reject("lorawan", dev, f"rejeté par ChirpStack ({data.get('code')}{fcnt}) : "
+                             f"{data.get('description')}", data)
 
     # ------------------------------------------------------------ adapters
     def from_thread(self, d: dict) -> dict:
         m = d.get("measurements") or {}
+        meta = d.get("meta") or {}
+        # Live Thread role (dynamic: a router may become Leader), with the device type
+        kind = meta.get("role")
+        role = {"leader": "Leader", "router": "Router",
+                "child": f"Enfant {kind.upper()}" if kind in ("med", "sed") else "Enfant"}.get(meta.get("thread_state"), kind)
         return {
             "network": "thread", "node_id": str(d.get("node_id", "")).lower(), "name": d.get("name"),
-            "role": (d.get("meta") or {}).get("role"), "ts": parse_ts(d.get("ts_gateway")),
+            "role": role, "ts": parse_ts(d.get("ts_gateway")),
             **{k: m.get(k) for k in RANGES},
             "rssi": (d.get("link") or {}).get("rssi_dbm"), "snr": None,
             "lqi": (d.get("link") or {}).get("link_quality"),  # Thread link quality 0-3 (end devices)

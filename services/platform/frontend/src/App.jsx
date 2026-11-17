@@ -205,7 +205,7 @@ export default function App() {
               <h1>Supervision de capteurs sur trois réseaux</h1>
               <p>Chaque mesure suit ce chemin jusqu'à la plateforme. Un nœud s'allume quand il transmet ; cliquez dessus pour son historique.</p>
             </div>
-            <Topology nodes={enriched} flash={flash} now={now} gateways={stats.gateways} onOpen={setSelected} />
+            <Topology nodes={enriched} flash={flash} now={now} gateways={stats.gateways} roles={stats.gateway_roles} onOpen={setSelected} />
           </section>
         )}
 

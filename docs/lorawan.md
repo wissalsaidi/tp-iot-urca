@@ -76,7 +76,9 @@ Mesure du 17/11/2026 : commande en file à 09:17:59, uplink de l'objet à 09:18:
 **Message reçu par deux passerelles → une seule mesure.** Chaque uplink est reçu par les 2 passerelles (RSSI différents). ChirpStack regroupe les copies reçues dans la fenêtre de dédoublonnage (200 ms) : un seul événement `up`, dont `rxInfo` liste les 2 passerelles. Exemple : `rxInfo = [(gw-1, -89 dBm, 6,9 dB), (gw-2, -98 dBm, 2,6 dB)]`.
 
 **Rejeu d'une trame → rejetée.** `docker compose --profile test run --rm lorawan-replay lorawan-node-2 8` capture un uplink sur la radio et le réémet 8 s plus tard. ChirpStack le rejette et publie l'événement :
-`log WARNING UPLINK_F_CNT_RETRANSMISSION « Uplink was flagged as re-transmission / frame-counter did not increment » (f_cnt_up 8)`. Aucune mesure n'est créée.
+`log WARNING UPLINK_F_CNT_RETRANSMISSION « Uplink was flagged as re-transmission / frame-counter did not increment » (f_cnt_up 8)`. Aucune mesure n'est créée. La plateforme s'abonne aux événements `log` de ChirpStack : le rejet apparaît dans l'onglet **Journal** du tableau de bord et dans le compteur « rejetés » LoRaWAN (ChirpStack ne l'écrit pas dans son journal au niveau `info`).
+
+Note : sur 176 mesures LoRaWAN observées, 173 ont été reçues par les 2 passerelles ; les 3 autres datent du démarrage (seconde passerelle pas encore lancée) et d'un redémarrage volontaire de ChirpStack.
 
 ## Sécurité / limites
 

@@ -139,7 +139,8 @@ def poll_status(poll_id: str):
 def stats():
     counters = state["db"].counters()
     total = {k: sum(c.get(k, 0) for c in counters.values()) for k in ("received", "rejected", "deduplicated")}
-    return {"by_network": counters, "total": total, "gateways": state["ingest"].gateways}
+    return {"by_network": counters, "total": total, "gateways": state["ingest"].gateways,
+            "gateway_roles": state["ingest"].gateway_roles}
 
 
 @app.get("/api/rejections")
