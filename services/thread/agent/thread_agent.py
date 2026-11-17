@@ -177,7 +177,14 @@ async def run_sensor(cli: OtCli):
     asyncio.create_task(drain_events(cli))
 
     model = SensorModel()
-    seq = 0
+    # The sequence number survives restarts (kept in the node volume): after a
+    # reboot the node must not reuse numbers, or the platform would take its
+    # new measurements for duplicates.
+    seq_file = "/data/seq"
+    try:
+        seq = int(open(seq_file).read())
+    except (OSError, ValueError):
+        seq = 0
     hello_every = max(1, int(300 / PERIOD))
     while True:
         prefix = await mesh_local_prefix(cli)
@@ -187,6 +194,8 @@ async def run_sensor(cli: OtCli):
             hello = {"id": eui64, "a": iid, "n": NODE_NAME, "r": ROLE}
             await cli.try_cmd(f"coap post {dest} telemetry non-con {compact(hello)}")
         seq += 1
+        with open(seq_file, "w") as f:
+            f.write(str(seq))
         m = model.step()
         payload = {"id": eui64, "a": iid, "s": seq, **m}
         payload.update(await link_quality(cli))
