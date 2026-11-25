@@ -81,6 +81,7 @@ curl http://localhost:8070/api/polls/{id}                                  # sen
 
 | Fichier | Contenu |
 |---|---|
+| [docs/scenarios.md](docs/scenarios.md) | Les 5 scénarios de robustesse : mécanisme, résultats mesurés, déroulé pour la vidéo |
 | [docs/thread.md](docs/thread.md) | Thread : rôles, mise en service, CoAP, adresse stable, limites |
 | [docs/zigbee.md](docs/zigbee.md) | Zigbee : format des trames, **modèle clusters / attributs**, topics, anti-rejeu |
 | [docs/lorawan.md](docs/lorawan.md) | LoRaWAN : ChirpStack, provisionnement, OTAA, codec, classe A, scénarios |
