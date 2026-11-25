@@ -75,7 +75,7 @@ app = FastAPI(title="TP IoT - plateforme de supervision", version="1.0", lifespa
 def node_state(network: str, last_seen, period_s):
     """online / late / lost from the age of the last measurement and the
     emission period estimated for this node (each node has its own rhythm)."""
-    period = period_s or DEFAULT_PERIOD_S[network]
+    period = period_s if period_s and period_s > 0 else DEFAULT_PERIOD_S[network]
     late_after = 2 * period + 5
     lost_after = 4 * period + 10
     if last_seen is None:

@@ -84,6 +84,8 @@ create index if not exists polls_open on polls (state) where state in ('sent', '
 
 -- last message of any kind (even rejected): the node is alive
 alter table nodes add column if not exists last_heard timestamptz;
+-- repair periods corrupted by late deliveries before the out-of-order guard existed
+update nodes set period_s = null where period_s <= 0;
 """
 
 
@@ -162,7 +164,10 @@ class Database:
         self.q("""update nodes set
                     period_s = case
                       when %(source)s <> 'push' or last_seen is null then period_s
-                      when period_s is null then extract(epoch from (%(ts)s::timestamptz - last_seen))
+                      -- older than the last measurement: a late delivery (QoS 1 queue
+                      -- flushed after a pause), not a sample of the node's rhythm
+                      when %(ts)s::timestamptz <= last_seen then period_s
+                      when period_s is null or period_s <= 0 then extract(epoch from (%(ts)s::timestamptz - last_seen))
                       -- a gap longer than 2 periods is an outage, not the node's rhythm
                       when extract(epoch from (%(ts)s::timestamptz - last_seen)) > 2 * period_s then period_s
                       else 0.7 * period_s + 0.3 * extract(epoch from (%(ts)s::timestamptz - last_seen))

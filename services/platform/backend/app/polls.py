@@ -40,7 +40,8 @@ class Polls:
 
     def timeout_for(self, network, node) -> float:
         if network == "lorawan":
-            return 2 * (node.get("period_s") or 60) + 15
+            period = node.get("period_s")
+            return 2 * (period if period and period > 0 else 60) + 15
         return TIMEOUT_S[network]
 
     def request(self, network: str, node_id: str) -> dict:
