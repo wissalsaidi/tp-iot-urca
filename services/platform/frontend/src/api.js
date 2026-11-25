@@ -23,16 +23,16 @@ export function subscribe(handlers, onStatus) {
 }
 
 export const NETWORKS = {
-  thread: { label: "Thread", color: "#60a5fa", desc: "IPv6 · CoAP · OpenThread", gateway: "thread-br" },
-  zigbee: { label: "Zigbee", color: "#34d399", desc: "ZCL · AES-CCM · Zigbee2MQTT", gateway: "zigbee-coordinator" },
-  lorawan: { label: "LoRaWAN", color: "#fb923c", desc: "Classe A · OTAA · ChirpStack", gateway: null },
+  thread: { label: "Thread", color: "#9fb4ff", desc: "IPv6 · CoAP · OpenThread", gateway: "thread-br" },
+  zigbee: { label: "Zigbee", color: "#86f0cf", desc: "ZCL · AES-CCM · Zigbee2MQTT", gateway: "zigbee-coordinator" },
+  lorawan: { label: "LoRaWAN", color: "#ffc98a", desc: "Classe A · OTAA · ChirpStack", gateway: null },
 };
 
 export const METRICS = {
   temperature: { label: "Température", short: "Temp.", unit: "°C", digits: 1, color: "#f472b6" },
-  humidity: { label: "Humidité", short: "Hum.", unit: "%", digits: 1, color: "#38bdf8" },
-  pressure: { label: "Pression", short: "Pres.", unit: "hPa", digits: 0, color: "#a78bfa" },
-  battery: { label: "Batterie", short: "Batt.", unit: "%", digits: 0, color: "#facc15" },
+  humidity: { label: "Humidité", short: "Hum.", unit: "%", digits: 1, color: "#7fe3f0" },
+  pressure: { label: "Pression", short: "Pres.", unit: "hPa", digits: 0, color: "#c3a8ff" },
+  battery: { label: "Batterie", short: "Batt.", unit: "%", digits: 0, color: "#b8f5a0" },
 };
 
 export const POLL_LABELS = {

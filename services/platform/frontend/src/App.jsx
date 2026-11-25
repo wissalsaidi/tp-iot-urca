@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Search, Network, Waypoints, RadioTower, Database } from "lucide-react";
+import { Search } from "lucide-react";
 import { get, post, subscribe, NETWORKS, POLL_LABELS, STATE_LABELS, nodeKey, nodeState, fmt, time } from "./api.js";
 import { PollTag } from "./widgets.jsx";
 import NodeRow, { NetworkTable } from "./NodeRow.jsx";
@@ -26,7 +26,6 @@ function useDebounced(fn, ms) {
 
 const SPARK_POINTS = 40;
 const nf = new Intl.NumberFormat("fr-FR");
-
 export default function App() {
   const now = useNow();
   const [view, setView] = useState("nodes");
@@ -178,6 +177,7 @@ export default function App() {
   // ------------------------------------------------------------ view
   return (
     <div className="app">
+      <div className="glass-lights" aria-hidden="true" />
       <header className="topbar">
         <div className="title">
           <b>Supervision IoT</b>
@@ -210,16 +210,16 @@ export default function App() {
         )}
 
         <section className="blocks">
-          {[["thread", Network], ["zigbee", Waypoints], ["lorawan", RadioTower]].map(([k, Icon]) => {
+          {["thread", "zigbee", "lorawan"].map((k) => {
             const ns = enriched.filter((n) => n.network === k);
             const c = stats.by_network?.[k] || {};
             return (
-              <button key={k} className={`block-card ${filter === k ? "active" : ""}`} onClick={() => { setView("nodes"); setFilter(filter === k ? "all" : k); }}>
-                <span className="icon-ring"><Icon size={20} strokeWidth={1.6} /></span>
+              <button key={k} className={`block-card ${filter === k ? "active" : ""}`}
+                onClick={() => { setView("nodes"); setFilter(filter === k ? "all" : k); }}>
                 <span className="block-name">{NETWORKS[k].label}</span>
                 <span className="block-desc">{NETWORKS[k].desc}</span>
+                <span className="block-big">{ns.filter((n) => n.state === "online").length}<small>/{ns.length} en ligne</small></span>
                 <span className="block-nums">
-                  <span><b>{ns.filter((n) => n.state === "online").length}/{ns.length}</b> en ligne</span>
                   <span><b>{nf.format(c.received ?? 0)}</b> reçus</span>
                   <span><b>{nf.format(c.rejected ?? 0)}</b> rejetés</span>
                 </span>
@@ -227,11 +227,10 @@ export default function App() {
             );
           })}
           <div className="block-card static">
-            <span className="icon-ring"><Database size={20} strokeWidth={1.6} /></span>
             <span className="block-name">Plateforme</span>
             <span className="block-desc">validation · dédoublonnage · PostgreSQL</span>
+            <span className="block-big">{count("online")}<small>/{enriched.length} en ligne</small></span>
             <span className="block-nums">
-              <span><b>{count("online")}/{enriched.length}</b> en ligne</span>
               <span><b>{nf.format(stats.total.received ?? 0)}</b> reçus</span>
               <span><b>{nf.format(stats.total.deduplicated ?? 0)}</b> doublons</span>
             </span>

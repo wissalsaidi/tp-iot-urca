@@ -1,6 +1,5 @@
 import { NETWORKS, fmt, formatAge, signalBars, linkText } from "./api.js";
 import { Sparkline, SignalBars, Status, PollTag } from "./widgets.jsx";
-
 // One table row per node
 export default function NodeRow({ node, history, poll, flash, selected, onOpen, onPoll }) {
   const v = node.last_values || {};

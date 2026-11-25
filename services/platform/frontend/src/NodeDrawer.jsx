@@ -3,7 +3,6 @@ import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YA
 import { X } from "lucide-react";
 import { get, NETWORKS, METRICS, POLL_LABELS, fmt, formatAge, linkText, time } from "./api.js";
 import { Status, PollTag } from "./widgets.jsx";
-
 function MetricChart({ rows, metric }) {
   const m = METRICS[metric];
   // A gap of more than 5 min (node or platform stopped) breaks the line instead of bridging it
@@ -19,15 +18,15 @@ function MetricChart({ rows, metric }) {
       <div className="chart-head"><span>{m.label}</span><b>{fmt(last, m.digits)} {m.unit}</b></div>
       <ResponsiveContainer width="100%" height={110}>
         <LineChart data={data} margin={{ top: 4, right: 4, bottom: 0, left: 0 }}>
-          <CartesianGrid stroke="#1d3263" vertical={false} />
+          <CartesianGrid stroke="rgba(190, 220, 255, .12)" vertical={false} />
           <XAxis dataKey="t" type="number" scale="time" domain={["dataMin", "dataMax"]}
             tickFormatter={(t) => new Date(t).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}
-            stroke="#5c7199" fontSize={10} tickLine={false} axisLine={false} minTickGap={30} />
-          <YAxis domain={["auto", "auto"]} stroke="#5c7199" fontSize={10} width={38} tickLine={false} axisLine={false}
+            stroke="#7f9cc4" fontSize={10} tickLine={false} axisLine={false} minTickGap={30} />
+          <YAxis domain={["auto", "auto"]} stroke="#7f9cc4" fontSize={10} width={38} tickLine={false} axisLine={false}
             tickFormatter={(v) => fmt(v, m.digits)} />
-          <Tooltip contentStyle={{ background: "#13264f", border: "1px solid #1d3263", borderRadius: 8, fontSize: 12, color: "#e7eefb" }}
+          <Tooltip contentStyle={{ background: "#13305a", border: "1px solid rgba(190, 220, 255, .25)", borderRadius: 3, fontSize: 12, color: "#eef5ff" }}
             labelFormatter={time} formatter={(v) => [`${fmt(v, m.digits + 1)} ${m.unit}`, m.label]} />
-          <Line type="monotone" dataKey="v" stroke="#22d3ee" strokeWidth={1.4} dot={false} isAnimationActive={false} />
+          <Line type="monotone" dataKey="v" stroke="#eef5ff" strokeWidth={1.4} dot={false} isAnimationActive={false} />
         </LineChart>
       </ResponsiveContainer>
     </div>
