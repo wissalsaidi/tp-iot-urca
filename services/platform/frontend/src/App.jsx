@@ -28,7 +28,11 @@ const SPARK_POINTS = 40;
 const nf = new Intl.NumberFormat("fr-FR");
 export default function App() {
   const now = useNow();
-  const [view, setView] = useState("nodes");
+  // ?view=polls | log opens a tab directly (direct link, screenshots)
+  const [view, setView] = useState(() => {
+    const v = new URLSearchParams(window.location.search).get("view");
+    return ["nodes", "polls", "log"].includes(v) ? v : "nodes";
+  });
   const [connected, setConnected] = useState(false);
   const [nodes, setNodes] = useState([]);
   const [stats, setStats] = useState({ total: {}, by_network: {}, gateways: {} });
