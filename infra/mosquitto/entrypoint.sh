@@ -29,6 +29,14 @@ fingerprint() {
 build_accounts
 chown mosquitto:mosquitto /mosquitto/data
 
+# TLS: the broker key must be readable by the mosquitto user only
+mkdir -p "$CONF/tls"
+cp /secrets/mqtt_ca.crt "$CONF/tls/ca.crt"
+cp /secrets/mqtt_broker.crt "$CONF/tls/broker.crt"
+cp /secrets/mqtt_broker.key "$CONF/tls/broker.key"
+chown -R mosquitto:mosquitto "$CONF/tls"
+chmod 0600 "$CONF/tls/broker.key"
+
 (
   last=$(fingerprint)
   while sleep 10; do

@@ -12,6 +12,7 @@ import logging
 import math
 import os
 import re
+import ssl
 import threading
 from datetime import datetime, timezone
 
@@ -96,15 +97,17 @@ class Ingest:
         c = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id="platform-ingest",
                         clean_session=False)  # persistent session: nothing lost while we restart
         c.username_pw_set("platform", open(os.environ["MQTT_PASSWORD_FILE"]).read().strip())
+        # TLS: the broker certificate is checked against the private CA (name "mosquitto")
+        c.tls_set(ca_certs=os.environ.get("MQTT_CA_FILE", "/secrets/mqtt_ca.crt"), tls_version=ssl.PROTOCOL_TLS_CLIENT)
         c.reconnect_delay_set(1, 30)
         c.on_connect = self.on_connect
         c.on_message = self.on_message
-        c.connect_async(os.environ.get("MQTT_HOST", "mosquitto"), 1883, 30)
+        c.connect_async(os.environ.get("MQTT_HOST", "mosquitto"), int(os.environ.get("MQTT_PORT", "8883")), 30)
         c.loop_start()
         self.client = c
 
     def on_connect(self, client, userdata, flags, reason, props):
-        log.info("MQTT connected (%s)", reason)
+        log.info("MQTT connected over TLS (%s)", reason)
         client.subscribe(SUBSCRIPTIONS)
 
     def publish(self, topic, payload: dict):
@@ -135,6 +138,7 @@ class Ingest:
             elif t[3] == "poll":
                 self.polls.on_gateway_status("thread", data.get("request_id"), data.get("state"), data)
         elif t[0] == "status" and t[1] == "gateway":
+            self.polls.on_gateway_state(t[2], self.gateways.get(t[2]), data.get("state"))
             self.gateways[t[2]] = data.get("state")
             if data.get("thread_role"):
                 self.gateway_roles[t[2]] = data["thread_role"]
@@ -144,6 +148,8 @@ class Ingest:
                 if len(t) == 3 and t[2] == "devices":
                     self.zigbee_devices(data)
                 elif len(t) == 3 and t[2] == "state":
+                    self.polls.on_gateway_state("zigbee-coordinator", self.gateways.get("zigbee-coordinator"),
+                                                data.get("state"))
                     self.gateways["zigbee-coordinator"] = data.get("state")
                     self.emit("gateways", self.gateways)
             elif len(t) == 2:

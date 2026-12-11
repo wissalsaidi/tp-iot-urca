@@ -29,6 +29,8 @@ Mode de comparaison : `http://localhost:8070/?mode=polling` remplace SSE par des
 | `application/<app>/device/<devEui>/event/up` (`join`, `txack`, `log`) | ChirpStack → plateforme | 1 | non |
 | `application/<app>/device/<devEui>/command/down` | plateforme → ChirpStack | 1 | non |
 
+Tous les échanges MQTT passent par **TLS (port 8883)** : certificat du broker signé par une CA privée générée au démarrage, vérifié par chaque client (voir [securite.md](securite.md)).
+
 Principes : un préfixe par réseau (les formats propres à chaque écosystème sont gardés : Zigbee2MQTT, ChirpStack), identifiant stable de l'objet dans le topic, pas de `/` initial, pas de donnée personnelle (diapo 64).
 
 **QoS 1 pour les mesures et les commandes** : « au moins une fois » → pas de perte si un client ou le broker redémarre (sessions persistantes `clean_session=false`, persistance Mosquitto) ; les doublons possibles sont éliminés par la plateforme (ci-dessous). QoS 2 (4 messages par publication) n'apporte rien de plus puisque le dédoublonnage est fait de toute façon. **QoS 0** entre Gateway Bridge et ChirpStack : réglage d'origine de ChirpStack, une trame radio perdue est de toute façon possible, et le serveur gère les répétitions.
@@ -87,10 +89,17 @@ GET  /api/polls/{id}                        -> état + historique horodaté + r�
 | Réseau | Mécanisme | Délai d'expiration |
 |---|---|---|
 | Thread | GET CoAP confirmable sur l'ML-EID | 30 s (retransmissions CoAP ≈ 21 s, SED interroge son parent toutes les 15 s) |
-| Zigbee | Read Attributes ZCL, répété toutes les 2 s | 30 s (le coordinateur insiste 25 s) |
+| Zigbee | Read Attributes ZCL avec acquittement APS ; objet endormi : gardé par son parent jusqu'à son *Data Request* (7,68 s), 3 réessais APS | 35 s (4 × 7,68 s ≈ 31 s côté coordinateur) |
 | LoRaWAN | downlink FPort 10 en file chez ChirpStack, réponse FPort 3 avec jeton | 2 × période estimée + 15 s |
 
 La plateforme a le dernier mot : un chien de garde passe en `expired` toute demande dont l'échéance est dépassée, même si la passerelle ne répond plus.
+
+**Redémarrage d'une passerelle** (coordinateur Zigbee, nœud de bordure Thread) : comme un vrai équipement, elle perd les requêtes qu'elle traitait (mémoire vive). La plateforme le voit par le LWT (`offline` puis `online`) :
+
+* `offline` : les interrogations ouvertes restent `pending`, avec la raison affichée ;
+* `online` : celles envoyées **avant** la coupure sont **renvoyées** avec un nouveau délai complet ; celles envoyées **pendant** la coupure ont été gardées par le broker (session persistante, QoS 1) et sont livrées à la reconnexion, sans doublon (le coordinateur ignore un identifiant de transaction déjà reçu).
+
+Mesure : voir [zigbee.md](zigbee.md#redémarrage-du-coordinateur-pendant-une-interrogation).
 
 ## API
 
@@ -107,4 +116,4 @@ La plateforme a le dernier mot : un chien de garde passe en `expired` toute dema
 ## Ce qui n'est pas protégé
 
 * L'API et le tableau de bord n'ont **pas d'authentification** : ils sont publiés sur `127.0.0.1` uniquement (pas accessibles depuis le réseau).
-* MQTT sans TLS : tout le trafic reste dans les réseaux Docker de la machine (diapo 69 : TLS pour les liens qui sortent de la machine).
+* MQTT : TLS avec authentification des clients par mot de passe, pas par certificat client (TLS mutuel).

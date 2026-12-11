@@ -14,8 +14,17 @@ Network-specific delivery:
 
 Timeouts (the platform has the final say, even if a gateway stays silent):
   thread 30 s (CoAP retransmissions ~21 s, SED polls its parent every 15 s)
-  zigbee 30 s (the coordinator retries for 25 s while the device sleeps)
+  zigbee 35 s (sleepy device: the parent keeps the request 7.68 s, 1 + 3 APS attempts)
   lorawan 2 x emission period + 15 s (wait for the next uplink, then the answer)
+
+Gateway restart (Zigbee coordinator, Thread border router): what a real gateway
+does with the requests it was handling when it stops is lose them (they are in
+its RAM, e.g. the indirect queue of a Zigbee coordinator). The platform sees the
+restart through the gateway LWT (status "offline", then "online"):
+  * offline: open polls stay "pending", with the reason
+  * online : the polls sent BEFORE the outage are sent again, with a full delay
+             (the ones sent DURING the outage were kept by the broker: persistent
+             session + QoS 1, delivered when the gateway reconnects)
 """
 
 import asyncio
@@ -25,10 +34,12 @@ import logging
 import random
 import struct
 import uuid
+from datetime import datetime, timezone
 
 log = logging.getLogger("polls")
 
-TIMEOUT_S = {"thread": 30, "zigbee": 30}
+TIMEOUT_S = {"thread": 30, "zigbee": 35}
+GATEWAY_NETWORK = {"zigbee-coordinator": "zigbee", "thread-br": "thread"}
 GATEWAY_STATE = {"sent": "sent", "pending": "pending", "success": "success", "expired": "expired", "failed": "failed"}
 
 
@@ -37,6 +48,7 @@ class Polls:
         self.db = db
         self.emit = emit
         self.ingest = None  # set by main (MQTT publisher)
+        self.offline_since = {}  # network -> time the gateway went offline
 
     def timeout_for(self, network, node) -> float:
         if network == "lorawan":
@@ -53,10 +65,12 @@ class Polls:
         token = random.randint(1, 0xFFFF) if network == "lorawan" else None
         poll = self.db.create_poll(poll_id, network, node_id, timeout, token)
 
-        if network == "thread":
-            self.ingest.publish(f"cmd/thread/{node_id}/poll", {"request_id": poll_id})
-        elif network == "zigbee":
-            self.ingest.publish(f"zigbee2mqtt/{node['name']}/get", {"transaction": poll_id})
+        if network in ("thread", "zigbee"):
+            self.send(network, node_id, node, poll_id)
+            if network in self.offline_since:
+                poll = self.db.update_poll(poll_id, "pending", note=(
+                    "gateway offline: request kept by the MQTT broker (persistent session, QoS 1) "
+                    "until it reconnects"))
         elif network == "lorawan":
             app_id = (node.get("meta") or {}).get("application_id")
             if not app_id:
@@ -71,6 +85,39 @@ class Polls:
         self.emit("poll", poll)
         return poll
 
+    def send(self, network, node_id, node, poll_id):
+        if network == "thread":
+            self.ingest.publish(f"cmd/thread/{node_id}/poll", {"request_id": poll_id})
+        elif network == "zigbee":
+            self.ingest.publish(f"zigbee2mqtt/{node['name']}/get", {"transaction": poll_id})
+
+    def on_gateway_state(self, gateway, previous, state):
+        """LWT / status of the Zigbee coordinator and the Thread border router."""
+        network = GATEWAY_NETWORK.get(gateway)
+        if network is None or state == previous:
+            return
+        if state == "offline":
+            self.offline_since[network] = datetime.now(timezone.utc)
+            for p in self.db.open_polls(network):
+                poll = self.db.update_poll(p["id"], "pending", note=(
+                    f"{gateway} offline: a request it was handling is lost; it will be sent again "
+                    "when it is back online"))
+                if poll:
+                    self.emit("poll", poll)
+        elif state == "online" and network in self.offline_since:
+            since = self.offline_since.pop(network)
+            for p in self.db.open_polls(network, before=since):
+                node = self.db.node(network, p["node_id"])
+                if node is None:
+                    continue
+                self.send(network, p["node_id"], node, p["id"])
+                self.db.extend_poll(p["id"], self.timeout_for(network, node))
+                poll = self.db.update_poll(p["id"], "pending", note=(
+                    f"{gateway} back online: request sent again (the first one was lost in the restart)"))
+                if poll:
+                    self.emit("poll", poll)
+                log.info("poll %s sent again after the restart of %s", p["id"], gateway)
+
     # ------------------------------------------------- updates from gateways
     def on_gateway_status(self, network, poll_id, state, data):
         """Thread border node / Zigbee coordinator report the progress."""
@@ -80,8 +127,8 @@ class Polls:
         if current is None or current["state"] not in ("sent", "pending"):
             return
         state = GATEWAY_STATE[state]
-        if state == current["state"]:
-            return
+        if state == current["state"] or (state == "sent" and current["state"] == "pending"):
+            return  # never back from "pending" to "sent" (request sent again after a restart)
         result = data.get("data") if state == "success" else None
         if result and network == "thread":  # compact CoAP keys -> common model
             result = {"temperature": result.get("t"), "humidity": result.get("h"),

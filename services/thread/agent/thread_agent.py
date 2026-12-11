@@ -21,6 +21,7 @@ import logging
 import os
 import random
 import re
+import ssl
 import sys
 import time
 from datetime import datetime, timezone
@@ -273,9 +274,11 @@ class Border:
         status_topic = f"status/gateway/{NODE_NAME}"
         c.will_set(status_topic, json.dumps({"state": "offline"}), qos=1, retain=True)
         c.reconnect_delay_set(min_delay=1, max_delay=30)
+        # TLS: the broker certificate is checked against the private CA (name "mosquitto")
+        c.tls_set(ca_certs=os.environ.get("MQTT_CA_FILE", "/secrets/mqtt_ca.crt"), tls_version=ssl.PROTOCOL_TLS_CLIENT)
 
         def on_connect(client, userdata, flags, reason, props):
-            log.info("MQTT connected (%s)", reason)
+            log.info("MQTT connected over TLS (%s)", reason)
             client.publish(status_topic, json.dumps({"state": "online", "ts": now_iso()}), qos=1, retain=True)
             client.subscribe("cmd/thread/+/poll", qos=1)
             for node_id, info in self.registry.items():
@@ -293,7 +296,7 @@ class Border:
 
         c.on_connect = on_connect
         c.on_message = on_message
-        c.connect_async(os.environ.get("MQTT_HOST", "mosquitto"), int(os.environ.get("MQTT_PORT", "1883")), 30)
+        c.connect_async(os.environ.get("MQTT_HOST", "mosquitto"), int(os.environ.get("MQTT_PORT", "8883")), 30)
         c.loop_start()
         self.mqtt = c
 

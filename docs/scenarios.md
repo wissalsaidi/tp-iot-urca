@@ -2,15 +2,15 @@
 
 Les cinq scénarios demandés par le sujet, avec la commande qui les déclenche, le mécanisme qui produit le comportement attendu et le résultat mesuré sur la plateforme en fonctionnement.
 
-Mesures du **25/11/2026**, pile complète lancée par `docker compose up -d --build`, résultats lus par l'API de la plateforme (`/api/nodes`, `/api/stats`, `/api/polls`, `/api/rejections`) et dans sa base PostgreSQL.
+Mesures du **25/11/2026** (scénarios 1 à 4), complétées le **11/12/2026** après le passage de MQTT en TLS et du Zigbee au format réel Zigbee 3.0 (scénarios 2, 4 et 5). Pile complète lancée par `docker compose up -d --build`, résultats lus par l'API de la plateforme (`/api/nodes`, `/api/stats`, `/api/polls`, `/api/rejections`) et dans sa base PostgreSQL.
 
 | # | Scénario | Comportement attendu | Résultat mesuré |
 |---|---|---|---|
 | 1 | Arrêt d'un nœud | État perdu, puis retour en ligne | En retard à 29 s, perdu à 53 s, en ligne **2 s** après le redémarrage |
-| 2 | Redémarrage du broker | Reprise sans intervention | Tous les clients reconnectés en < 1 s, mesures des 3 réseaux à nouveau stockées après 7 à 10 s |
+| 2 | Redémarrage du broker | Reprise sans intervention | Tous les clients reconnectés seuls (TLS compris) en 1 à 4 s, mesures des 3 réseaux à nouveau stockées après 7 à 10 s |
 | 3 | Message reçu par deux passerelles LoRaWAN | Une seule mesure conservée | Uplinks reçus par 2 passerelles, **0 doublon** stocké sur 24 h |
-| 4 | Rejeu d'une trame LoRaWAN | Trame rejetée | Rejet `UPLINK_F_CNT_RETRANSMISSION` par ChirpStack, journalisé et compté |
-| 5 | Interrogation d'un nœud endormi | Attente ou expiration signalée | `en attente` puis `réussie` (Thread, Zigbee, LoRaWAN) ; `expirée` pour `zigbee-sed-2` |
+| 4 | Rejeu d'une trame LoRaWAN | Trame rejetée | Rejet `UPLINK_F_CNT_RETRANSMISSION` par ChirpStack, journalisé et compté ; même test en Zigbee : trame rejouée et trame modifiée rejetées |
+| 5 | Interrogation d'un nœud endormi | Attente ou expiration signalée | `en attente` puis `réussie` (Thread, Zigbee, LoRaWAN) ; `expirée` pour `zigbee-sed-2` ; coordinateur redémarré pendant l'attente : demande renvoyée, `réussie` |
 
 ---
 
@@ -58,7 +58,7 @@ Les instants observés sont les seuils plus le temps écoulé depuis le dernier 
 docker compose restart mosquitto
 ```
 
-**Mécanisme.** Tous les composants (passerelle Thread, coordinateur Zigbee, ChirpStack, plateforme) sont des clients MQTT conçus pour survivre à une coupure :
+**Mécanisme.** Tous les composants (passerelle Thread, coordinateur Zigbee, ChirpStack, Gateway Bridge, plateforme) sont des clients MQTT **sur TLS** conçus pour survivre à une coupure :
 
 * **reconnexion automatique** avec attente progressive (1 s, puis jusqu'à 30 s) ;
 * **sessions persistantes** (`clean_session = false`) : le broker garde les abonnements et les messages QoS 1 destinés à un client absent ;
@@ -78,6 +78,8 @@ Les messages qui arrivent pendant la coupure sont soit renvoyés par l'émetteur
 | 7,0 s | première nouvelle mesure Zigbee stockée |
 | 8,0 s | première nouvelle mesure Thread stockée |
 | 10,0 s | première nouvelle mesure LoRaWAN stockée |
+
+Refait le 11/12/2026 avec TLS : Gateway Bridge, ChirpStack, plateforme, passerelle Thread et coordinateur Zigbee reconnectés entre 1 et 4 s après le redémarrage (`MQTT connected over TLS`), sans intervention.
 
 Le délai avant les premières mesures correspond à la période d'émission des nœuds, pas à la reconnexion. Aucun nœud n'est passé « en retard ».
 
@@ -130,6 +132,19 @@ Journal de la plateforme :
 
 Compteur « rejetés » LoRaWAN : 592 → **593**.
 
+**Même attaque en Zigbee** (11/12/2026) :
+
+```bash
+docker compose --profile test run --rm zigbee-sniffer replay zigbee-router-1
+```
+
+```
+frame from zigbee-router-1 dropped: frame counter 154 <= 157 (replay or duplicate)
+frame dropped: MIC check failed
+```
+
+La copie exacte est rejetée par le compteur de trames NWK ; la copie avec un octet chiffré modifié, par le MIC (AES-CCM\*).
+
 **Limite.** La protection repose sur la session ChirpStack. Les objets simulés refont un *join* à chaque redémarrage (session non persistée), ce qui remet FCnt à 0 avec de nouvelles clés de session : une trame capturée dans une **ancienne** session reste rejetée, car son MIC ne correspond plus aux nouvelles clés.
 
 ---
@@ -148,10 +163,10 @@ curl http://localhost:8070/api/polls/{id}
 | Réseau | Nœud endormi | Comment la requête l'atteint | Expiration |
 |---|---|---|---|
 | Thread | `thread-sed-1`, Sleepy End Device, interroge son parent toutes les 15 s | le parent garde le GET CoAP en mémoire et le livre au prochain réveil | 30 s |
-| Zigbee | `zigbee-sed-1` (réveil toutes les 20 s), `zigbee-sed-2` (toutes les 60 s), radio allumée 5 s par cycle | le coordinateur renvoie la lecture d'attribut ZCL pendant 25 s ; elle n'aboutit que si elle tombe dans une fenêtre d'éveil | 30 s |
+| Zigbee | `zigbee-sed-1` (*Data Request* toutes les 5 s), `zigbee-sed-2` (réveil toutes les 60 s) | **transmission indirecte** : le parent garde la lecture ZCL 7,68 s et la livre au *Data Request* de l'objet ; acquittement APS, 3 réessais | 35 s |
 | LoRaWAN | tous les objets (classe A) | la commande descendante attend le prochain uplink de l'objet, puis part dans la fenêtre RX1/RX2 | `2 × période + 15 s` |
 
-Les délais sont choisis pour que la requête réussisse quand le réseau peut la livrer, et qu'elle expire sinon. Le cas `zigbee-sed-2` montre volontairement les deux issues : avec 55 s de sommeil pour 30 s d'expiration, une interrogation lancée pendant son sommeil expire, et elle réussit si elle tombe près d'un réveil.
+Les délais sont choisis pour que la requête réussisse quand le réseau peut la livrer, et qu'elle expire sinon. Le cas `zigbee-sed-2` montre volontairement les deux issues : il ne se réveille qu'une fois par minute, alors que son parent garde la demande au plus 4 × 7,68 s ≈ 31 s ; elle réussit seulement s'il se réveille dans cet intervalle.
 
 **Mesure** (4 interrogations lancées en même temps)
 
@@ -165,7 +180,27 @@ Les délais sont choisis pour que la requête réussisse quand le réseau peut l
 | 23 s | `lorawan-node-1` | **réussie** (après son uplink suivant) |
 | 27 s | `zigbee-sed-2` | **expirée** (endormi pendant toute la fenêtre de 25 s) |
 
+Refait le 11/12/2026 avec la transmission indirecte Zigbee : `zigbee-sed-1` `envoyée → en attente → réussie` en 5 s ; `zigbee-sed-2` `envoyée → en attente` → 3 réessais APS → `expirée` (auto-test).
+
 Chaque changement d'état est poussé au tableau de bord en temps réel (onglet **Interrogations**, panneau **Activité**, notification).
+
+### Coordinateur redémarré pendant une interrogation
+
+Un vrai coordinateur perd les demandes en cours à son redémarrage : elles sont dans sa mémoire vive (file indirecte). Les clés, le PAN ID, la table des équipements et les compteurs sont en mémoire non volatile : les équipements ne refont pas de *join*. La plateforme voit la coupure par le LWT et renvoie la demande au retour du coordinateur ; une demande faite pendant la coupure est gardée par le broker (session persistante, QoS 1).
+
+```bash
+curl -X POST http://localhost:8070/api/nodes/zigbee/<IEEE de zigbee-sed-2>/poll ; docker compose restart zigbee-coordinator
+```
+
+| Heure | État | Raison affichée |
+|---|---|---|
+| 18:56:54.8 | envoyée | |
+| 18:56:54.9 | en attente | gardée par le parent jusqu'au prochain *Data Request* |
+| 18:57:01.5 | en attente | coordinateur hors ligne : la demande en cours est perdue, elle sera renvoyée |
+| 18:57:05.3 | en attente | coordinateur de retour : demande renvoyée |
+| 18:57:27.8 | **réussie** | après 2 réessais APS, au réveil de l'objet |
+
+Aucun équipement n'a perdu son parent pendant les 10 s de coupure.
 
 ---
 
@@ -176,5 +211,5 @@ Chaque changement d'état est poussé au tableau de bord en temps réel (onglet 
 | 1 | `docker compose stop thread-router-1`, attendre ≈ 50 s, puis `docker compose start thread-router-1` | la ligne du nœud dans le tableau : en ligne → en retard → perdu → en ligne ; le nœud grisé sur le schéma ; le panneau Activité |
 | 2 | `docker compose restart mosquitto` | les pastilles `thread-br` / `zigbee-coordinator` en haut à droite, puis les mesures qui reprennent ; `docker compose logs --since 1m platform` (`MQTT connected`) |
 | 3 | rien | colonne Liaison « 2 passerelles » sur les nœuds LoRaWAN ; dans ChirpStack (http://localhost:8085), les *LoRaWAN frames* d'un objet avec deux passerelles dans `rxInfo` |
-| 4 | `docker compose --profile test run --rm lorawan-replay lorawan-node-2 8` | la sortie de l'attaquant, puis l'onglet Journal et le compteur « rejetés » LoRaWAN |
-| 5 | bouton **Interroger** sur `zigbee-sed-2`, `thread-sed-1` et un nœud LoRaWAN | l'onglet Interrogations : envoyée → en attente → réussie / expirée |
+| 4 | `docker compose --profile test run --rm lorawan-replay lorawan-node-2 8` (et `zigbee-sniffer replay zigbee-router-1`) | la sortie de l'attaquant, puis l'onglet Journal et le compteur « rejetés » LoRaWAN ; `docker compose logs --since 1m zigbee-coordinator` |
+| 5 | bouton **Interroger** sur `zigbee-sed-2`, `thread-sed-1` et un nœud LoRaWAN ; puis **Interroger** `zigbee-sed-2` et `docker compose restart zigbee-coordinator` | l'onglet Interrogations : envoyée → en attente → réussie / expirée ; la demande renvoyée après le redémarrage |

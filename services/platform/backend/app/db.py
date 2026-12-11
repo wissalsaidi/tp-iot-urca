@@ -220,6 +220,16 @@ class Database:
         return self.q("""select * from polls where network=%s and node_id=%s and state in ('sent', 'pending')
                          order by requested_at""", (network, node_id))
 
+    def open_polls(self, network, before=None):
+        return self.q("""select * from polls where network=%s and state in ('sent', 'pending')
+                         and (%s::timestamptz is null or requested_at < %s::timestamptz)
+                         order by requested_at""", (network, before, before))
+
+    def extend_poll(self, poll_id, timeout_s):
+        """Request sent again: it gets a full delay again."""
+        self.q("update polls set deadline = greatest(deadline, now() + make_interval(secs => %s)) where id = %s",
+               (timeout_s, poll_id))
+
     def expire_polls(self):
         return self.q("""update polls set state = 'expired', updated_at = now(),
                            history = history || jsonb_build_array(jsonb_build_object('state', 'expired', 'at', now()))

@@ -31,7 +31,8 @@ x-lorawan: &lorawan
 services:
   # ------------------------------------------------------------------ infra
   secrets-init:
-    image: alpine:3.20
+    build: ./infra/secrets
+    image: tp-iot/secrets:local
     command: ["/bin/sh", "/gen-secrets.sh"]
     volumes:
       - secrets:/secrets
@@ -51,7 +52,8 @@ services:
       - mosquitto-data:/mosquitto/data
     networks: [backend]
     healthcheck:
-      test: ["CMD-SHELL", "nc -z 127.0.0.1 1883"]
+      # real MQTT session over TLS (certificate checked), then exit
+      test: ["CMD-SHELL", "mosquitto_sub -h mosquitto -p 8883 --cafile /mosquitto/config/tls/ca.crt -u admin -P \"$$(cat /secrets/mqtt_admin.pw)\" -i healthcheck -t health/check -E"]
       interval: 5s
       timeout: 3s
       retries: 10
@@ -84,6 +86,23 @@ services:
     networks: [backend, platform-core, lorawan-core]
     ports:
       - "127.0.0.1:8090:8080"
+
+  # Zigbee radio capture, opens in Wireshark (802.15.4 / Zigbee NWK / APS / ZCL):
+  #   docker compose --profile test run --rm zigbee-sniffer 60      -> ./captures/zigbee.pcap
+  # Zigbee replay attack demo (captures a frame, sends it again):
+  #   docker compose --profile test run --rm zigbee-sniffer replay zigbee-router-1
+  zigbee-sniffer:
+    profiles: [test]
+    image: tp-iot/zigbee:local
+    pull_policy: never
+    entrypoint: ["python", "-u", "/tools/zigbee_sniffer.py"]
+    environment:
+      PYTHONPATH: /app
+    volumes:
+      - ./tools:/tools:ro
+      - ./captures:/captures
+      - secrets:/secrets:ro
+    networks: [zigbee-radio]
 
   # Replay attack demo: docker compose --profile test run --rm lorawan-replay
   lorawan-replay:
@@ -160,8 +179,10 @@ services:
       thread-radio: { ipv4_address: 172.30.0.14 }
 
   # ----------------------------------------------------------------- Zigbee
-  # Coordinator + 3 devices. Frames: NWK header + AES-128-CCM (MIC-32) + ZCL,
-  # radio emulated by UDP multicast on the "zigbee-radio" network.
+  # Coordinator (Trust Center) + 3 devices. Frames byte-exact to the standards:
+  # 802.15.4 MAC / Zigbee NWK (AES-128-CCM*, MIC-32) / APS / ZDO / ZCL.
+  # Install codes per device, network key sent by the Trust Center (Transport Key).
+  # Radio emulated by UDP multicast on the "zigbee-radio" network.
   zigbee-coordinator:
     <<: *zigbee-node
     build: ./services/zigbee
@@ -171,7 +192,6 @@ services:
       MQTT_HOST: mosquitto
       MQTT_USER: zigbee-gw
       MQTT_PASSWORD_FILE: /secrets/mqtt_zigbee-gw.pw
-      ZIGBEE_READ_TIMEOUT: "25"
     volumes:
       - secrets:/secrets:ro
       - zigbee-coordinator-data:/data
@@ -200,8 +220,8 @@ services:
       NODE_NAME: zigbee-sed-1
       DEVICE_TYPE: EndDevice
       SLEEPY: "true"
-      SLEEP_CYCLE_S: "20"
-      AWAKE_S: "5"
+      REPORT_PERIOD: "20"
+      POLL_PERIOD: "5"     # MAC Data Request to its parent every 5 s
       RADIO_IF: 172.31.0.12
       LINK_BUDGET: "170"
     volumes:
@@ -216,8 +236,8 @@ services:
       NODE_NAME: zigbee-sed-2
       DEVICE_TYPE: EndDevice
       SLEEPY: "true"
-      SLEEP_CYCLE_S: "60"
-      AWAKE_S: "5"
+      REPORT_PERIOD: "60"
+      POLL_PERIOD: "60"    # wakes up once a minute only
       RADIO_IF: 172.31.0.13
       LINK_BUDGET: "120"
     volumes:

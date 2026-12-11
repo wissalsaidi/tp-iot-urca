@@ -13,6 +13,7 @@ import base64
 import json
 import os
 import random
+import ssl
 import struct
 import sys
 import threading
@@ -23,8 +24,8 @@ import paho.mqtt.client as mqtt
 
 THREAD_NODES = {"thread-router-1", "thread-med-1", "thread-sed-1"}
 ZIGBEE_NODES = {"zigbee-router-1", "zigbee-sed-1", "zigbee-sed-2"}
-# Sleeps 55 s, longer than the 25 s read timeout: "pending -> expired" is the
-# expected answer when the read starts just after it fell asleep.
+# Polls its parent once a minute: a read is kept 4 x 7.68 s by the parent, so
+# "pending -> expired" is a correct answer when the device does not wake up in time.
 MAY_EXPIRE = {"zigbee-sed-2"}
 LORAWAN_NODES = {"lorawan-node-1", "lorawan-node-2", "lorawan-node-3"}
 LISTEN_S = float(os.environ.get("LISTEN_S", "75"))
@@ -92,8 +93,9 @@ def main() -> int:
     c = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id=f"selftest-{uuid.uuid4().hex[:6]}")
     with open("/secrets/mqtt_platform.pw") as f:
         c.username_pw_set("platform", f.read().strip())
+    c.tls_set(ca_certs="/secrets/mqtt_ca.crt", tls_version=ssl.PROTOCOL_TLS_CLIENT)
     c.on_connect, c.on_message = on_connect, on_message
-    c.connect("mosquitto", 1883, 30)
+    c.connect("mosquitto", 8883, 30)
     c.loop_start()
     time.sleep(3)
 

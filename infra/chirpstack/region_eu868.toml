@@ -12,14 +12,14 @@
 
       [regions.gateway.backend.mqtt]
         topic_prefix="eu868"
-        server="tcp://mosquitto:1883"
+        server="ssl://mosquitto:8883"
         username="chirpstack"
         password="$MQTT_PASSWORD"
         qos=0
         clean_session=false
         client_id="chirpstack-gateway-backend"
         keep_alive_interval="30s"
-        ca_cert=""
+        ca_cert="/secrets/mqtt_ca.crt"
         tls_cert=""
         tls_key=""
 
