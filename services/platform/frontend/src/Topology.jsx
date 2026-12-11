@@ -95,7 +95,7 @@ export default function Topology({ nodes, flash, now, gateways, roles, onOpen })
       })}
 
       <path d={curve(X.broker + 59, BUS_Y, X.platform - 59, BUS_Y)} className={`tlink ${anyActive ? "on" : ""}`} />
-      <Box x={X.broker} y={BUS_Y} h={60} title="Mosquitto" sub="auth + ACL" active={anyActive} />
+      <Box x={X.broker} y={BUS_Y} h={60} title="Mosquitto" sub="TLS · auth + ACL" active={anyActive} />
       <Box x={X.platform} y={BUS_Y} h={60} title="FastAPI" sub="validation · stockage" active={anyActive} />
     </svg>
   );

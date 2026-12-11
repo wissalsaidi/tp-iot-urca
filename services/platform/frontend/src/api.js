@@ -24,7 +24,7 @@ export function subscribe(handlers, onStatus) {
 
 export const NETWORKS = {
   thread: { label: "Thread", color: "#9fb4ff", desc: "IPv6 · CoAP · OpenThread", gateway: "thread-br" },
-  zigbee: { label: "Zigbee", color: "#86f0cf", desc: "ZCL · AES-CCM · Zigbee2MQTT", gateway: "zigbee-coordinator" },
+  zigbee: { label: "Zigbee", color: "#86f0cf", desc: "Zigbee 3.0 · ZCL · AES-CCM", gateway: "zigbee-coordinator" },
   lorawan: { label: "LoRaWAN", color: "#ffc98a", desc: "Classe A · OTAA · ChirpStack", gateway: null },
 };
 
